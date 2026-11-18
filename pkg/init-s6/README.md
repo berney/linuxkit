@@ -27,12 +27,21 @@ into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
   bundle of the s6-rc database compiled at build time
   (`/etc/s6-rc/compiled/current`). `mdevd` and `mdevd-coldplug` are in it;
   `lk-volumes` and so the onboot containers wait for coldplug.
-- `poweroff`/`reboot`/`halt` (not `-f`) ask PID 1 to shut down. `rc.shutdown`
-  stops every s6-rc service (giving up after 60 s, e.g. when a hung onboot
-  container keeps boot from finishing), then runs the onshutdown containers in order
-  (`service` as `onshutdown`; their output is on the console only with
-  `linuxkit.runc_console=1`, as with `linuxkit/init`). s6-linux-init then
-  kills the remaining processes, unmounts and powers off.
+- `poweroff`/`reboot`/`halt` (not `-f`) ask PID 1 to shut down. `rc.shutdown`,
+  like `linuxkit/init`, runs the onshutdown containers first, while every
+  service (network, containerd, ...) is still up, then stops the services:
+  1. `fuser -k -KILL /run/s6-rc/lock` kills any s6-rc still holding the lock,
+     e.g. a boot transition hung on an onboot container or a service that never
+     gets ready; otherwise the next steps would wait for it forever.
+     SIGTERM would make it stop half-started services and is ignored while a
+     oneshot hangs.
+  2. `s6-rc -u change lk-onshutdown`: the generator makes each onshutdown
+     container a oneshot `lk-onshutdown-<NNN-name>`, chained in manifest order,
+     in the bundle `lk-onshutdown`, which is not in `default`. Their output is on
+     the console only with `linuxkit.runc_console=1`, as with `linuxkit/init`.
+  3. `s6-rc -t 60000 -da change` stops every service, giving up after 60 s.
+
+  s6-linux-init then kills the remaining processes, unmounts and powers off.
 - `/lib/mdev/nvme-ebs`: for NVMe disks whose serial is an EBS volume id
   (`vol…`), `/dev/disk/by-id/vol-<id>` and
   `nvme-Amazon_Elastic_Block_Store_vol<id>` (`-part<N>` for partitions), on

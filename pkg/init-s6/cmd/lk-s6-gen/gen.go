@@ -42,7 +42,8 @@ func Generate(root, out string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := bundles(root, "onshutdown"); err != nil {
+	onshutdown, err := bundles(root, "onshutdown")
+	if err != nil {
 		return nil, err
 	}
 
@@ -132,6 +133,18 @@ func Generate(root, out string) ([]string, error) {
 		}
 	}
 	w.bundle("default", append(defaults, opted...))
+	// run by rc.shutdown while services are still up, in manifest order; not in default
+	var chain []string
+	for _, b := range onshutdown {
+		n := "lk-onshutdown-" + b
+		var deps []string
+		if len(chain) > 0 {
+			deps = []string{chain[len(chain)-1]}
+		}
+		w.oneshot(n, "/usr/bin/service oneshot /containers/onshutdown/"+b, deps)
+		chain = append(chain, n)
+	}
+	w.bundle("lk-onshutdown", chain)
 	return warnings, w.err
 }
 
@@ -216,4 +229,8 @@ func (w *writer) longrun(name, run string, deps []string) {
 func (w *writer) bundle(name string, contents []string) {
 	w.file(name, "type", "bundle")
 	w.set(name, "contents.d", contents)
+	// s6-rc-compile rejects a bundle without contents.d, so create it even when empty
+	if w.err == nil {
+		w.err = os.MkdirAll(filepath.Join(w.dir, name, "contents.d"), 0o755)
+	}
 }

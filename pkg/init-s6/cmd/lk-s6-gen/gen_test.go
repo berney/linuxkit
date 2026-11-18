@@ -201,3 +201,41 @@ func TestGenerateDefaultUnknown(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestGenerateOnshutdownChain(t *testing.T) {
+	out, _ := gen(t, tree(t, map[string]string{
+		"containers/onshutdown/000-a/config.json": `{}`,
+		"containers/onshutdown/001-b/config.json": `{}`,
+		"containers/onshutdown/002-c/config.json": `{}`,
+	}))
+	if got := list(t, filepath.Join(out, "lk-onshutdown/contents.d")); !reflect.DeepEqual(got, []string{"lk-onshutdown-000-a", "lk-onshutdown-001-b", "lk-onshutdown-002-c"}) {
+		t.Errorf("lk-onshutdown contents = %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(out, "lk-onshutdown-000-a/dependencies.d")); !os.IsNotExist(err) {
+		t.Errorf("000 must have no dependencies: %v", err)
+	}
+	for _, c := range [][2]string{{"001-b", "000-a"}, {"002-c", "001-b"}} {
+		if got := list(t, filepath.Join(out, "lk-onshutdown-"+c[0], "dependencies.d")); !reflect.DeepEqual(got, []string{"lk-onshutdown-" + c[1]}) {
+			t.Errorf("%s deps = %v", c[0], got)
+		}
+	}
+	if got, want := read(t, filepath.Join(out, "lk-onshutdown-001-b/up")), "/usr/bin/service oneshot /containers/onshutdown/001-b\n"; got != want {
+		t.Errorf("up = %q, want %q", got, want)
+	}
+	for _, n := range list(t, filepath.Join(out, "default/contents.d")) {
+		if strings.HasPrefix(n, "lk-onshutdown") {
+			t.Errorf("%s in default", n)
+		}
+	}
+}
+
+func TestGenerateOnshutdownEmpty(t *testing.T) {
+	out, _ := gen(t, "testdata/basic")
+	if got := read(t, filepath.Join(out, "lk-onshutdown/type")); got != "bundle\n" {
+		t.Errorf("type = %q", got)
+	}
+	// s6-rc-compile needs contents.d even when empty
+	if got := list(t, filepath.Join(out, "lk-onshutdown/contents.d")); len(got) != 0 {
+		t.Errorf("contents = %v", got)
+	}
+}
