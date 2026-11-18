@@ -11,6 +11,7 @@ import (
 
 	"github.com/containerd/containerd/v2/pkg/reference"
 	"github.com/linuxkit/linuxkit/src/cmd/linuxkit/moby"
+	lktspec "github.com/linuxkit/linuxkit/src/cmd/linuxkit/spec"
 	imagespec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	log "github.com/sirupsen/logrus"
@@ -179,7 +180,12 @@ func tarPrefix(path, location, refName string, tw tarWriter) error {
 // ImageTar takes a Docker image and outputs it to a tar stream as a merged filesystem for a specific architecture
 // defined in opts.
 // location is where it is in the linuxkit.yaml file
-func ImageTar(location string, ref *reference.Spec, prefix string, tw tarWriter, resolv string, opts BuildOpts) (e error) {
+func ImageTar(location string, ref *reference.Spec, prefix string, tw tarWriter, resolv string, opts BuildOpts) error {
+	return imageTar(location, ref, nil, prefix, tw, resolv, opts)
+}
+
+// imageTar is ImageTar reading from src, or from the resolved ref if src is nil.
+func imageTar(location string, ref *reference.Spec, src lktspec.ImageSource, prefix string, tw tarWriter, resolv string, opts BuildOpts) (e error) {
 	refName := "empty"
 	if ref != nil {
 		refName = ref.String()
@@ -200,9 +206,10 @@ func ImageTar(location string, ref *reference.Spec, prefix string, tw tarWriter,
 	}
 
 	// get a handle on the image, optionally from docker, pulling from registry if necessary.
-	src, err := imageSource(ref, opts.Pull, opts.CacheDir, opts.DockerCache, opts.DockerContext, imagespec.Platform{OS: "linux", Architecture: opts.Arch})
-	if err != nil {
-		return fmt.Errorf("could not pull image %s: %v", ref, err)
+	if src == nil {
+		if src, err = imageSource(ref, opts.Pull, opts.CacheDir, opts.DockerCache, opts.DockerContext, imagespec.Platform{OS: "linux", Architecture: opts.Arch}); err != nil {
+			return fmt.Errorf("could not pull image %s: %v", ref, err)
+		}
 	}
 
 	contents, err := src.TarReader()

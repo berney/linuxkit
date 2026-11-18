@@ -241,23 +241,20 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 		}
 	}
 
+	initRefs := m.InitRefs()
+	var oldInitRefs []*reference.Spec
+	if oldConfig != nil {
+		oldInitRefs = oldConfig.InitRefs()
+	}
 	// init images may declare a build step, which needs everything after the kernel replayed to it
-	var steps []buildStep
-	for i, ii := range m.InitRefs() {
-		src, err := imageSource(ii, opts.Pull, opts.CacheDir, opts.DockerCache, opts.DockerContext, imagespec.Platform{OS: "linux", Architecture: opts.Arch})
-		if err != nil {
-			return fmt.Errorf("could not pull image %s: %v", ii, err)
-		}
-		config, err := src.Config()
-		if err != nil {
-			return fmt.Errorf("failed to retrieve config for %s: %v", ii, err)
-		}
-		args, err := buildStepArgs(config.Labels)
-		if err != nil {
-			return fmt.Errorf("init image %s: %v", ii, err)
-		}
-		if args != nil {
-			steps = append(steps, buildStep{location: fmt.Sprintf("init[%d]", i), ref: ii, src: src, args: args})
+	initSteps, initSrcs, err := findBuildSteps(initRefs, oldInitRefs, in, opts)
+	if err != nil {
+		return err
+	}
+	var steps []*buildStep
+	for _, step := range initSteps {
+		if step != nil {
+			steps = append(steps, step)
 		}
 	}
 	if len(steps) != 0 {
@@ -280,11 +277,6 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 		log.Infof("Add init containers:")
 	}
 	apkTar := moby.NewAPKTarWriter(iw, "init")
-	initRefs := m.InitRefs()
-	var oldInitRefs []*reference.Spec
-	if oldConfig != nil {
-		oldInitRefs = oldConfig.InitRefs()
-	}
 	for i, ii := range initRefs {
 		if len(oldInitRefs) > i && oldInitRefs[i].String() == ii.String() {
 			if err := extractPackageFilesFromTar(in, apkTar, ii.String(), fmt.Sprintf("init[%d]", i)); err != nil {
@@ -292,7 +284,11 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 			}
 		} else {
 			log.Infof("Process init image: %s", ii)
-			err := ImageTar(fmt.Sprintf("init[%d]", i), ii, "", apkTar, resolvconfSymlink, opts)
+			var tw tarWriter = apkTar
+			if initSteps[i] != nil {
+				tw = buildStepMarker{tarWriter: apkTar, label: initSteps[i].label}
+			}
+			err := imageTar(fmt.Sprintf("init[%d]", i), ii, initSrcs[i], "", tw, resolvconfSymlink, opts)
 			if err != nil {
 				return fmt.Errorf("failed to build init tarball from %s: %v", ii, err)
 			}
@@ -431,7 +427,7 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 	}
 
 	for _, step := range steps {
-		if err := runBuildStep(step, opts.DockerContext, out.tee, iw); err != nil {
+		if err := runBuildStep(step, opts, out.tee, iw); err != nil {
 			return err
 		}
 	}

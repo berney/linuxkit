@@ -17,7 +17,8 @@ import (
 // Optionally can look in docker image cache first, before falling back to linuxkit cache and OCI registry.
 // Optionally can be told to alwaysPull, in which case it always pulls from the OCI registry.
 // Always works for a single architecture, as we are referencing a specific image.
-func imageSource(ref *reference.Spec, alwaysPull bool, cacheDir string, dockerCache bool, dockerContext string, platform imagespec.Platform) (lktspec.ImageSource, error) {
+// It is a variable so tests can count resolutions.
+var imageSource = func(ref *reference.Spec, alwaysPull bool, cacheDir string, dockerCache bool, dockerContext string, platform imagespec.Platform) (lktspec.ImageSource, error) {
 	// several possibilities:
 	// - alwaysPull: try to pull it down from the registry to linuxkit cache, then fail
 	// - !alwaysPull && dockerCache: try to read it from docker, then try linuxkit cache, then try to pull from registry, then fail
