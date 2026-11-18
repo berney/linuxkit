@@ -2,7 +2,7 @@ kernel:
   image: linuxkit/kernel:6.18.60
   cmdline: "console=ttyS0 console=ttyAMA0"
 init:
-  - linuxkit/init-s6:d4f22f9ab2c4bf0e487127f4f15f8f1f5d69fb26
+  - linuxkit/init-s6:5b400e14aa13bb34d96fafce370982b58559b1f0
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
 onboot:
   - name: say
@@ -28,12 +28,12 @@ onshutdown:
   - name: bye
     image: alpine:3.13
     command: ["echo", "LOG-SHUTDOWN-1"]
-  # /var is still mounted at onshutdown time: show the previous step's log file
+  # /var is still mounted at onshutdown time: show the previous step's log file, once its s6-log wrote it
   - name: show
     image: alpine:3.13
     binds:
       - /var/log:/var/log
-    command: ["sh", "-c", "sed 's/^/SHOWLOG /' /var/log/onshutdown/000-bye/current"]
+    command: ["sh", "-c", "f=/var/log/onshutdown/000-bye/current; for i in 1 2 3 4 5 6 7 8 9 10; do grep -q LOG-SHUTDOWN-1 $f 2>/dev/null && break; sleep 1; done; sed 's/^/SHOWLOG /' $f"]
 files:
   - path: check.sh
     source: ./check.sh
