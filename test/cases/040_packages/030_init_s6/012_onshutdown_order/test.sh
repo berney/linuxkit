@@ -23,11 +23,11 @@ echo "${RESULT}"
 line() { echo "${RESULT}" | grep -n -m1 "$1" | cut -d: -f1; }
 first=$(line ONSHUTDOWN-000)
 second=$(line ONSHUTDOWN-001)
-stopped=$(line "service lk-svc-sleeper successfully stopped")
+stopped=$(line "service lk-svc-.*: stopping")
 [ -n "${first}" ] && [ -n "${second}" ] && [ -n "${stopped}" ] || { echo "missing output"; exit 1; }
 echo "${RESULT}" | grep -q ONSHUTDOWN-ORDER-OK || { echo "services were not up during onshutdown"; exit 1; }
 [ "${first}" -lt "${second}" ] || { echo "onshutdown out of order"; exit 1; }
-[ "${second}" -lt "${stopped}" ] || { echo "sleeper stopped before onshutdown finished"; exit 1; }
+[ "${second}" -lt "${stopped}" ] || { echo "a service stopped before onshutdown finished"; exit 1; }
 echo "init-s6 onshutdown order test suite PASSED"
 
 exit 0

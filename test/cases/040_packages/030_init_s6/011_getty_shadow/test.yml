@@ -2,7 +2,7 @@ kernel:
   image: linuxkit/kernel:6.18.60
   cmdline: "console=ttyS0 console=ttyAMA0"
 init:
-  - linuxkit/init-s6:9695014aac7cf69592dd141aae8aea0f713f0444
+  - linuxkit/init-s6:0900ead878767582a8084444dc256773d0d4f26a
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
   - linuxkit/getty-s6:6d70f95e18b3bf22c91ccc8f320d1b30d5762fe2

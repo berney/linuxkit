@@ -3,7 +3,7 @@ kernel:
   # runc_console: onshutdown output on the console, not /var/log/shutdown
   cmdline: "console=ttyS0 console=ttyAMA0 linuxkit.runc_console=1"
 init:
-  - linuxkit/init-s6:9695014aac7cf69592dd141aae8aea0f713f0444
+  - linuxkit/init-s6:0900ead878767582a8084444dc256773d0d4f26a
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
 onboot:
   # s6-linux-init's poweroff (not -f): asks PID 1 for an orderly shutdown
