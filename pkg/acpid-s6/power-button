@@ -1,0 +1,4 @@
+#!/bin/sh
+# BusyBox acpid maps EV_KEY/KEY_POWER presses to PWRF/00000080.
+# SIGUSR1 to s6-svscan (PID 1, pid: host) runs s6-linux-init-shutdown -p.
+exec kill -USR1 1

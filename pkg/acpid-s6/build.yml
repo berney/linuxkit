@@ -1,0 +1,9 @@
+image: acpid-s6
+config:
+  binds:
+    - /dev:/dev
+  devices:
+    - path: all
+      type: c
+      major: 13
+  pid: host
