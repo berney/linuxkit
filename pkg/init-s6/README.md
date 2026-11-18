@@ -42,8 +42,7 @@ into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
      The step gives up after 120 s; the containers after a hung one are then
      skipped. `timeout -s KILL 125` also bounds the lock wait (not covered by
      `-t`) in the early-boot window where s6-rc takes the lock just after the
-     `fuser` kill. Their output is on the console only with
-     `linuxkit.runc_console=1`, as with `linuxkit/init`.
+     `fuser` kill.
   3. `s6-rc -t 60000 -da change` stops every service, giving up after 60 s.
      It also logs "stopping" for the `lk-onshutdown-*` oneshots, which have no
      `down` script, so that is a no-op.
@@ -53,6 +52,21 @@ into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
   (`vol…`), `/dev/disk/by-id/vol-<id>` and
   `nvme-Amazon_Elastic_Block_Store_vol<id>` (`-part<N>` for partitions), on
   hot-attach too.
+
+## Onboot and onshutdown logs
+
+Each `lk-onboot-<NNN-name>` and `lk-onshutdown-<NNN-name>` oneshot pipes the
+stdout and stderr of `service oneshot` (the container's output and its own
+messages, such as the `oneshot <NNN-name>: from ...` line) into an `s6-log`
+that lives as long as the container: `-b -- T s1000000 n10
+/var/log/onboot/<NNN-name> p<NNN-name>: 1` (`/var/log/onshutdown/...` for
+onshutdown). The log file `current` gets ISO 8601 timestamps and no prefix;
+the copy on `s6-log`'s stdout goes to the console (through the catch-all
+logger at boot, through `rc.shutdown` at shutdown) as `<NNN-name>: <line>`.
+`linuxkit.runc_console=1` changes nothing for these: `service oneshot` always
+writes the container's output to its own stdout/stderr. A container that
+leaves a process holding its stdout keeps its `s6-log`, and so the oneshot,
+from finishing.
 
 ## The `service` and `rc.init` fork
 

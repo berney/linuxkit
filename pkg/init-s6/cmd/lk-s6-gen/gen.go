@@ -70,7 +70,7 @@ func Generate(root, out string) ([]string, error) {
 	prev, onbootNames := "lk-volumes", []string{}
 	for _, b := range onboot {
 		n := "lk-onboot-" + b
-		w.oneshot(n, "/usr/bin/service oneshot /containers/onboot/"+b, []string{prev})
+		w.oneshot(n, oneshotUp("onboot", b), []string{prev})
 		prev = n
 		onbootNames = append(onbootNames, n)
 	}
@@ -141,8 +141,7 @@ func Generate(root, out string) ([]string, error) {
 		if len(chain) > 0 {
 			deps = []string{chain[len(chain)-1]}
 		}
-		// exit 0: a crashed service must not stop the chain
-		w.oneshot(n, "foreground { /usr/bin/service oneshot /containers/onshutdown/"+b+" } exit 0", deps)
+		w.oneshot(n, oneshotUp("onshutdown", b), deps)
 		chain = append(chain, n)
 	}
 	w.bundle("lk-onshutdown", chain)
@@ -234,4 +233,13 @@ func (w *writer) bundle(name string, contents []string) {
 	if w.err == nil {
 		w.err = os.MkdirAll(filepath.Join(w.dir, name, "contents.d"), 0o755)
 	}
+}
+
+// oneshotUp runs a container with its output in an s6-log of its own: the log file gets ISO
+// timestamps, the copy on stdout (to the s6-rc caller, so the console) a "<b>: " prefix.
+// exit 0: a failed or crashed container must not stop the chain or fail boot.
+func oneshotUp(kind, b string) string {
+	dir := "/var/log/" + kind + "/" + b
+	return "foreground { if { mkdir -p " + dir + " } pipeline { fdmove -c 2 1 /usr/bin/service oneshot /containers/" + kind + "/" + b +
+		" } s6-log -b -- T s1000000 n10 " + dir + " p" + b + ": 1 } exit 0"
 }
