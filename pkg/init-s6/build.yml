@@ -1,0 +1,5 @@
+image: init-s6
+network: true
+arches:
+  - amd64
+  - arm64
