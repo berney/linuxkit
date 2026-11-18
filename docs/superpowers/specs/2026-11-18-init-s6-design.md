@@ -59,7 +59,9 @@ The work is for his own images. An upstream PR to linuxkit/linuxkit is welcome b
 | Services that need containerd (dockerd, kubelet, anything using `ctr`) | A service can declare it needs containerd; s6-rc then starts it only after containerd is ready. Other services never wait for containerd |
 | CPU architectures | x86_64 and arm64 (Graviton). Not riscv64 or s390x |
 | `/etc/init.d` rule scope | Host root filesystem only. Files inside a container's own root filesystem under `/containers/...` are that container's business |
-| Unconverted `/etc/init.d` (or `/etc/shutdown.d`) scripts on the host | `linuxkit build` fails with an error naming the file and the image it came from |
+| Unconverted `/etc/init.d` (or `/etc/shutdown.d`) scripts on the host | `linuxkit build` fails with an error naming the file |
+| s6-rc database | Compiled ahead of time, during `linuxkit build`, not at boot. Faster boot, and bad service definitions (cycles, missing dependencies) fail the build instead of the boot |
+| util-linux | At least 2.41.2, ideally latest (2.42.4 on kernel.org as of 2026-11-18) |
 
 ## Decisions made by me (Claude), open to override
 
@@ -69,10 +71,9 @@ The work is for his own images. An upstream PR to linuxkit/linuxkit is welcome b
 | Catch-all logger | s6-linux-init's default, `/run/uncaught-logs` | Must start before `/var` is mounted |
 | Log line timestamps | s6-log `T` (ISO 8601, UTC) for service logs; s6 default (TAI64N) for the catch-all logger | fluent-bit, Vector and the OTel Collector parse ISO 8601 natively, not TAI64N. Verify exact `T` output format (zone designator) against the s6-log docs |
 | Rotation | s6-log `s1000000 n10` per service (1 MB × 10) | Matches `logwrite` defaults; bounds tmpfs use |
-| s6-rc database | Source definitions generated and compiled at boot into `/run` | The service set comes from several images merged at build time and from the manifest's `onboot:`/`services:` lists, so no single package can compile it. `/` is read-only, `/run` is tmpfs |
 | `service` command | Not shipped in `init-s6` (start/stop/restart need the containerd socket). Use `s6-rc` / `s6-svc` | Ben prefers s6 tools directly |
 | YAML `namespace:` on a service | Ignored with a warning in the catch-all log | containerd-only concept |
-| How the build-time check works | Generic, not s6-specific: an `init:` image can carry a label (e.g. `org.mobyproject.forbidden-paths=etc/init.d/,etc/shutdown.d/`); while merging `init:` images, `linuxkit build` errors if any `init:` image contributes a path under a forbidden prefix. `init-s6` sets the label; `linuxkit/init` doesn't, so old manifests are unaffected. Exact label name and where it's read are the builder's call | Keeps the CLI free of s6 knowledge, so the change is small and upstreamable. Requires building the `linuxkit` CLI from this branch |
+| How build-time work happens | One generic `linuxkit build` feature: an `init:` image can declare a build step (e.g. label `org.mobyproject.build-step=<command>`). After `linuxkit build` has assembled the full root filesystem (all `init:` layers plus the `/containers/onboot`, `/containers/services`, `/containers/onshutdown` bundles), it runs that command inside that image with the assembled tree mounted (e.g. at `/rootfs`), and the step's changes to the tree go into the final image. A non-zero exit fails the build with the step's stderr. `linuxkit/init` declares no step, so old manifests are unaffected. `init-s6`'s step (execline): fail if anything exists under `/rootfs/etc/init.d` or `/rootfs/etc/shutdown.d`; generate s6-rc source definitions for each onboot/onshutdown container and service from `/rootfs/containers/...`; `s6-rc-compile` them with the definitions under `/rootfs/usr/share/s6/sources` into `/rootfs/etc/s6-rc/compiled/current`. Exact label name, mount path and how output is captured are the builder's call | One small, s6-agnostic CLI feature covers both the init.d check and the compile, so the CLI needs no s6 knowledge and the change stays upstreamable. `linuxkit build` already runs containers for its output formats, so running one more is not new. Requires building the `linuxkit` CLI from this branch |
 | Kernel module autoload | mdevd `mdev.conf` rule on `MODALIAS` calling `modprobe -b` | Replaces rc.init's modalias handling (`rc.init/main.go:156-161, 252-275`) |
 | Failed onboot step | Boot continues, as today: the failure is logged and later onboot steps, containerd and services still start. Onboot oneshots are ordered but a failure must not block dependents (e.g. the `up` script logs and exits 0). Oneshots get no timeout beyond what the container itself does | Keeps a broken `dhcpcd` from leaving an EC2 instance unreachable; matches `runcInit` (`runc.go`) |
 | Kernel usermode helper | Keep LinuxKit's `/sbin/usermode-helper` and keep `/sbin/mdev`, `/sbin/modprobe`, `/sbin/poweroff`, `/sbin/reboot` valid paths (the kernel config routes every helper through it, and it only allows those). With mdevd, no hotplug helper is registered, but `/sbin/poweroff` and `/sbin/reboot` must be s6-linux-init's | `pkg/init/usermode-helper.c` |
@@ -93,8 +94,7 @@ The work is for his own images. An upstream PR to linuxkit/linuxkit is welcome b
 2. `/sbin/init` is generated by `s6-linux-init-maker` at package build time. It mounts `/run` as tmpfs, starts `s6-svscan` as PID 1 with the catch-all logger, and runs `rc.init` (s6-linux-init's stage 2 hook).
 3. Stage 2 (execline) does, in order:
    1. The early system setup `rc.init` does today: `/proc`, read-only remount of `/`, `/tmp`, `/var` (and the standard `/var` subdirectories), `/dev` (devtmpfs) with the standard nodes and symlinks, `/sys`, cgroups, clock, loopback, rlimits, hostname, `resolv.conf`. Builder's call whether this stays Go (reuse `rc.init` code, minus hotplug and init.d) or becomes execline; either way the end state must match today's `doMounts`, `doClock`, `doLoopback`, `doLimits`, `doHostname`, `doResolvConf`.
-   2. Generate s6-rc source definitions for the manifest's onboot containers and services into a store under `/run` (see `s6.conf` below).
-   3. `s6 system boot` (s6-frontend), which compiles and starts the default bundle. If s6-frontend's boot path can't compile a database from stores on a read-only root, compile with `s6-rc-compile` into `bootdb` first; builder verifies.
+   2. `s6 system boot` (s6-frontend), which starts the default bundle from the precompiled database at `/etc/s6-rc/compiled/current`. Nothing is compiled at boot.
 
 ### s6 stack and s6-frontend
 
@@ -112,7 +112,8 @@ Built from skarnet.org source in a build stage of `pkg/init-s6` (decided with Be
 
 - Pin exact versions and the sha256 of each release tarball in the Dockerfile; verify the checksum before building.
 - Alpine's aports carry no patches for these packages, only configure flags (checked 2026-11-18), so upstream tarballs are equivalent. Reuse Alpine's skalibs sysdep flags where relevant (`--with-sysdep-devurandom=yes`, `--with-sysdep-posixspawnearlyreturn=no`, `--with-sysdep-procselfexe=/proc/self/exe`, `--with-sysdep-selectinfinite=yes`).
-- Build s6-frontend **with** s6-linux-init support (Alpine builds it with `--disable-s6li`; don't copy that) and with util-linux support. util-linux 2.41 from the existing `linuxkit/alpine` mirror is slightly below s6-frontend's recommended 2.41.2; builder checks which util-linux tool it calls and whether 2.41 is enough.
+- Build s6-frontend **with** s6-linux-init support (Alpine builds it with `--disable-s6li`; don't copy that) and with util-linux support (`--enable-util-linux`).
+- s6-frontend's only util-linux use is `column -ts/` for formatted output (`src/s6-frontend/s6-frontend.c:79-94`, `main_pretty_exec`). `init-s6` builds util-linux from kernel.org source (latest release, 2.42.4 at time of writing; pinned with sha256) in the same build stage and ships only `column` (static, `--disable-all-programs --enable-column` or equivalent). The rest of LinuxKit keeps the mirror's util-linux 2.41.
 - Static vs shared linking is the builder's call; prefer static (`--enable-allstatic`) so the image doesn't need `libskarnet.so`.
 - `linuxkit/alpine` is not rebuilt; the existing mirror (Alpine 3.22) provides the build toolchain and musl.
 
@@ -122,9 +123,9 @@ Built from skarnet.org source in a build stage of `pkg/init-s6` (decided with Be
 |---|---|
 | `scandir` | `/run/service` (default) |
 | `livedir` | `/run/s6-rc` (default) |
-| `bootdb` | under `/run` (root is read-only), e.g. `/run/s6-rc-compiled/current` |
+| `bootdb` | `/etc/s6-rc/compiled/current` (default; written at build time, read-only at runtime) |
 | `repodir` | `/var/lib/s6-rc/repository` (default, on the `/var` tmpfs; `s6 set` changes last until reboot) |
-| `storelist` | `/usr/share/s6/sources` (definitions shipped by `init-s6` and the `-s6` variant packages) then the `/run` store generated from the manifest |
+| `storelist` | `/usr/share/s6/sources` (definitions shipped by `init-s6` and the `-s6` variant packages, plus the ones the build step generates from the manifest) |
 
 ### s6-rc service graph
 
@@ -193,6 +194,7 @@ Each variant: multi-stage; final stage `FROM scratch` with a single `COPY`; `bui
 5. EC2: a t3.micro booted from an `init-s6` AMI (Ben's account, ap-southeast-2) with an extra EBS volume attached; `/dev/disk/by-id/vol-…` exists and points at the right NVMe device; attach a second volume at runtime and its link appears; EC2 Stop shuts the instance down cleanly (onshutdown runs, visible in the console log).
 6. Same EC2 check on an arm64 Graviton instance (e.g. t4g.micro).
 7. `linuxkit build` of a manifest that pairs `init-s6` with the stock `linuxkit/containerd` (which ships `/etc/init.d/020-containerd`) fails with an error naming that file. The same manifest with `linuxkit/init` builds as before.
+8. A service definition with a dependency cycle or a missing dependency makes `linuxkit build` fail, not the boot.
 
 ## Left to the builder
 
@@ -208,5 +210,4 @@ Each variant: multi-stage; final stage `FROM scratch` with a single `COPY`; `bui
 ## Risks
 
 - s6-linux-init expects to own `/run` early; `/init`'s `switch_root` and LinuxKit's assumptions about `/run` contents (e.g. `/run/config` from the metadata package, `/var/run` symlink) must still hold.
-- `s6-rc-compile` at every boot adds boot time; measure it.
 - runc `create`/`start` split with a foreground waiter: the known runc issue noted in `runc.go:206` (hang when waiting in a certain way) must be avoided.
