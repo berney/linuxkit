@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +47,54 @@ func TestExtractLastWinsAndFilters(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(root, p)); !os.IsNotExist(err) {
 			t.Errorf("%s extracted", p)
 		}
+	}
+}
+
+// hardlinkTar: a regular file at target and a hardlink to it at name.
+func hardlinkTar(t *testing.T, target, name string) *bytes.Buffer {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	if err := tw.WriteHeader(&tar.Header{Name: target, Typeflag: tar.TypeReg, Mode: 0o644}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeLink, Linkname: target}); err != nil {
+		t.Fatal(err)
+	}
+	tw.Close()
+	return &buf
+}
+
+func TestExtractHardlinkInitD(t *testing.T) {
+	root := t.TempDir()
+	if err := extract(hardlinkTar(t, "etc/init.d/010-a", "etc/init.d/020-b"), root); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Generate(root, filepath.Join(t.TempDir(), "src"))
+	if err == nil || !strings.Contains(err.Error(), "/etc/init.d/020-b") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestExtractHardlinkMarker(t *testing.T) {
+	root := t.TempDir()
+	if err := extract(hardlinkTar(t, "usr/share/s6/sources/a/dependencies.d/x", "usr/share/s6/sources/b/dependencies.d/x"), root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "usr/share/s6/sources/b/dependencies.d/x")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestExtractRejects(t *testing.T) {
+	// hardlink to a target outside the extracted prefixes, and a fifo
+	if err := extract(hardlinkTar(t, "bin/sh", "etc/init.d/x"), t.TempDir()); err == nil || !strings.Contains(err.Error(), "etc/init.d/x") {
+		t.Errorf("hardlink outside: err = %v", err)
+	}
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	tw.WriteHeader(&tar.Header{Name: "containers/f", Typeflag: tar.TypeFifo, Mode: 0o644})
+	tw.Close()
+	if err := extract(&buf, t.TempDir()); err == nil || !strings.Contains(err.Error(), "containers/f") {
+		t.Errorf("fifo: err = %v", err)
 	}
 }

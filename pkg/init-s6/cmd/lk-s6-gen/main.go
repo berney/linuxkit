@@ -84,6 +84,16 @@ func extract(r io.Reader, root string) error {
 			err = writeFile(p, tr, hdr.FileInfo().Mode())
 		case tar.TypeSymlink:
 			err = os.Symlink(hdr.Linkname, p)
+		case tar.TypeLink:
+			target := path.Clean(strings.TrimPrefix(hdr.Linkname, "./"))
+			if strings.Contains(target, "..") {
+				return fmt.Errorf("%s: hardlink target %s outside the image", name, hdr.Linkname)
+			}
+			if err = os.Link(filepath.Join(root, target), p); err != nil {
+				return fmt.Errorf("%s: hardlink to %s, which is not under %v: %w", name, hdr.Linkname, extracted, err)
+			}
+		default:
+			return fmt.Errorf("%s: unsupported tar entry type %q", name, hdr.Typeflag)
 		}
 		if err != nil {
 			return err
