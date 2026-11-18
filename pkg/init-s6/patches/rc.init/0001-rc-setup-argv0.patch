@@ -1,6 +1,18 @@
 --- a/cmd/rc.init/main.go
 +++ b/cmd/rc.init/main.go
-@@ -438,6 +438,10 @@
+@@ -169,7 +169,10 @@
+ 	mountSilent("", "/", "", remount|readonly, "")
+ 
+ 	// mount tmpfs for /tmp and /run
+-	mount("tmpfs", "/run", "tmpfs", nodev|nosuid|noexec|relatime, "size=10%,mode=755")
++	// s6-linux-init already owns /run when we run as rc.setup
++	if filepath.Base(os.Args[0]) != "rc.setup" {
++		mount("tmpfs", "/run", "tmpfs", nodev|nosuid|noexec|relatime, "size=10%,mode=755")
++	}
+ 	mount("tmpfs", "/tmp", "tmpfs", nodev|nosuid|noexec|relatime, "size=10%,mode=1777")
+ 
+ 	// mount tmpfs for /var. This may be overmounted with a persistent filesystem later
+@@ -438,6 +441,10 @@
  }
  
  func main() {

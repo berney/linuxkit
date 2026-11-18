@@ -2,7 +2,10 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -75,5 +78,49 @@ func TestWaitOrKillTermIgnored(t *testing.T) {
 	}
 	if c := k.got(); !reflect.DeepEqual(c, []string{"TERM", "KILL"}) {
 		t.Fatalf("kill calls = %v, want [TERM KILL]", c)
+	}
+}
+
+// An orphan reparented to us (subreaper) is reaped while we wait for the container pid.
+func TestReapUntilReapsOrphans(t *testing.T) {
+	if err := setSubreaper(1); err != nil {
+		t.Fatal(err)
+	}
+	// sh exits at once; its background sleep becomes our child and exits before main does
+	orphaner := exec.Command("sh", "-c", "sleep 0.2 & exit 0")
+	main := exec.Command("sh", "-c", "sleep 1; exit 3")
+	if err := orphaner.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := main.Start(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := reapUntil(main.Process.Pid)
+	if err != nil || status != 3 {
+		t.Fatalf("reapUntil = %d, %v; want 3, nil", status, err)
+	}
+	// no children left, not even zombies
+	if _, err := syscall.Wait4(-1, nil, syscall.WNOHANG, nil); err != syscall.ECHILD {
+		t.Fatalf("children remain after reapUntil: Wait4 err = %v", err)
+	}
+}
+
+// A malformed runtime.json makes upstream getRuntimeConfig log.Fatal; oneshot must still exit 0.
+func TestOneshotMalformedRuntimeExitsZero(t *testing.T) {
+	if dir := os.Getenv("ONESHOT_TEST_DIR"); dir != "" {
+		os.Exit(oneshotCmd([]string{dir}))
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "runtime.json"), []byte("{not json"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOneshotMalformedRuntimeExitsZero$")
+	cmd.Env = append(os.Environ(), "ONESHOT_TEST_DIR="+dir)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("oneshot exited non-zero: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "Cannot parse runtime config") {
+		t.Fatalf("expected the fatal message to be logged, got:\n%s", out)
 	}
 }

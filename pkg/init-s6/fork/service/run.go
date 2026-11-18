@@ -43,15 +43,10 @@ func runCmd(args []string) int {
 		return 1
 	}
 
-	runc := func(a ...string) error {
-		cmd := exec.Command(runcBinary, a...)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		return cmd.Run()
-	}
 	// leftovers from a previous run that died without cleaning up
 	_ = exec.Command(runcBinary, "delete", "-f", name).Run()
 	cleanup(path)
+	runtimeConfig := getRuntimeConfig(path) // may log.Fatal: before anything needs cleaning up
 
 	tmpdir, err := os.MkdirTemp("", "service-"+name)
 	if err != nil {
@@ -64,7 +59,6 @@ func runCmd(args []string) int {
 		_ = os.RemoveAll(tmpdir)
 	}()
 
-	runtimeConfig := getRuntimeConfig(path)
 	if err := prepareFilesystem(path, runtimeConfig); err != nil {
 		log.Errorf("Error preparing %s: %v", name, err)
 		return 1
@@ -93,18 +87,50 @@ func runCmd(args []string) int {
 		return 1
 	}
 
-	wait := func() (int, error) {
+	wait := func() (int, error) { return reapUntil(pid) }
+	kill := func(sig string) error { return syscall.Kill(pid, killSignals[sig]) }
+	return waitOrKill(wait, kill, sigs, *stopTimeout)
+}
+
+var killSignals = map[string]syscall.Signal{"TERM": syscall.SIGTERM, "KILL": syscall.SIGKILL}
+
+// runc runs runc with our stdio, adding --debug when linuxkit.runc_debug=1.
+func runc(a ...string) error {
+	if dt, err := os.ReadFile("/proc/cmdline"); err == nil {
+		for _, s := range strings.Fields(string(dt)) {
+			if s == "linuxkit.runc_debug=1" {
+				a = append([]string{"--debug"}, a...)
+				break
+			}
+		}
+	}
+	cmd := exec.Command(runcBinary, a...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// reapUntil reaps every child (we are a subreaper, so orphans of the container land here)
+// and returns pid's exit status, 128+signal if it was killed.
+// Nothing else may wait for children meanwhile.
+func reapUntil(pid int) (int, error) {
+	for {
 		var ws syscall.WaitStatus
-		if _, err := syscall.Wait4(pid, &ws, 0, nil); err != nil {
-			return 1, err
+		wpid, err := syscall.Wait4(-1, &ws, 0, nil)
+		if err == syscall.EINTR {
+			continue
+		}
+		if err != nil {
+			return 1, fmt.Errorf("waiting for pid %d: %v", pid, err)
+		}
+		if wpid != pid {
+			continue
 		}
 		if ws.Signaled() {
 			return 128 + int(ws.Signal()), nil
 		}
 		return ws.ExitStatus(), nil
 	}
-	kill := func(sig string) error { return runc("kill", name, sig) }
-	return waitOrKill(wait, kill, sigs, *stopTimeout)
 }
 
 // waitOrKill returns wait's status; a signal on sigs sends TERM, then KILL after stopTimeout.

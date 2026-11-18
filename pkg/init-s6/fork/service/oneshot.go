@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,6 +13,8 @@ import (
 // oneshotCmd runs one onboot/onshutdown bundle to completion, as one iteration of runcInit.
 // Output goes to our stdout/stderr. Always returns 0: a failed onboot step must not block boot.
 func oneshotCmd(args []string) int {
+	// upstream helpers (getRuntimeConfig) log.Fatal on bad config; still exit 0
+	log.StandardLogger().ExitFunc = func(int) { os.Exit(0) }
 	if len(args) != 1 {
 		fmt.Printf("USAGE: %s oneshot <bundle-dir>\n", filepath.Base(os.Args[0]))
 		return 0
@@ -27,6 +28,7 @@ func oneshotCmd(args []string) int {
 func oneshot(path string) error {
 	name := filepath.Base(path)
 	log.Printf("oneshot %s: from %s", name, path)
+	runtimeConfig := getRuntimeConfig(path) // may log.Fatal: before anything needs cleaning up
 
 	// need to set ourselves as a child subreaper or we cannot wait for runc as reparents to init
 	if err := setSubreaper(1); err != nil {
@@ -38,22 +40,6 @@ func oneshot(path string) error {
 	}
 	defer os.RemoveAll(tmpdir)
 
-	var debug []string
-	if dt, err := os.ReadFile("/proc/cmdline"); err == nil {
-		for _, s := range strings.Fields(string(dt)) {
-			if s == "linuxkit.runc_debug=1" {
-				debug = []string{"--debug"}
-			}
-		}
-	}
-	runc := func(a ...string) error {
-		cmd := exec.Command(runcBinary, append(debug, a...)...)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		return cmd.Run()
-	}
-
-	runtimeConfig := getRuntimeConfig(path)
 	if err := prepareFilesystem(path, runtimeConfig); err != nil {
 		return fmt.Errorf("error preparing: %v", err)
 	}
