@@ -1,0 +1,30 @@
+# s6 init: s6-svscan is PID 1 and s6-rc runs onboot, services and containerd.
+# Try `s6 live status` or `s6-rc -a list` from the getty (console) or sshd.
+kernel:
+  image: linuxkit/kernel:6.18.60
+  cmdline: "console=tty0 console=ttyS0 console=ttyAMA0"
+init:
+  - linuxkit/init-s6:96e66f2ae392b09fd4482e5575a23f72024229f6
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+  - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
+  - linuxkit/ca-certificates:695574301bd08dda987dccb31e384f7fab3c5c05
+  # s6 longrun: a getty with normal login on each console
+  - linuxkit/getty-s6:12109524982abad560c42ae44ba319ba0a13febb
+onboot:
+  - name: sysctl
+    image: linuxkit/sysctl:43ac1d39da329c3567fcb9689e5ca99de6d169b6
+  - name: dhcpcd
+    image: linuxkit/dhcpcd:b87e9ececac55a65eaa592f4dd8b4e0c3009afdb
+    command: ["/sbin/dhcpcd", "--nobackground", "-f", "/dhcpcd.conf", "-1"]
+services:
+  - name: rngd
+    image: linuxkit/rngd:984eb580ecb63986f07f626b61692a97aacd7198
+  - name: sshd
+    image: linuxkit/sshd-s6:7240ccadd1507c56e0f25d520637a90f26da13a8
+    binds.add:
+      - /root/.ssh:/root/.ssh
+files:
+  - path: root/.ssh/authorized_keys
+    source: ~/.ssh/id_rsa.pub
+    mode: "0600"
+    optional: true

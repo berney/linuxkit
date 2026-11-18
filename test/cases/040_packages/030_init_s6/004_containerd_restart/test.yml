@@ -1,0 +1,26 @@
+kernel:
+  image: linuxkit/kernel:6.18.60
+  cmdline: "console=ttyS0 console=ttyAMA0"
+init:
+  - linuxkit/init-s6:96e66f2ae392b09fd4482e5575a23f72024229f6
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+  - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
+services:
+  # a service run by s6 that declares a dependency on containerd
+  - name: waiter
+    image: alpine:3.13
+    command: ["sleep", "3600"]
+    annotations:
+      org.linuxkit.s6.requires: containerd
+  - name: sleeper
+    image: alpine:3.13
+    command: ["sleep", "3600"]
+  # sshd-s6 brings the binds for /run, /var/log, runc and the s6 tools (and needs containerd-s6)
+  - name: check
+    image: linuxkit/sshd-s6:7240ccadd1507c56e0f25d520637a90f26da13a8
+    binds.add:
+      - /check.sh:/check.sh:ro
+    command: ["sh", "/check.sh"]
+files:
+  - path: check.sh
+    source: ./check.sh
