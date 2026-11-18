@@ -1,0 +1,38 @@
+kernel:
+  image: linuxkit/kernel:6.18.60
+  # runc_console: onshutdown output on the console, not /var/log/shutdown
+  cmdline: "console=ttyS0 console=ttyAMA0 linuxkit.runc_console=1"
+init:
+  - linuxkit/init-s6:9695014aac7cf69592dd141aae8aea0f713f0444
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+services:
+  - name: dhcpcd
+    image: linuxkit/dhcpcd:b87e9ececac55a65eaa592f4dd8b4e0c3009afdb
+  - name: sleeper
+    image: alpine:3.13
+    command: ["sh", "-c", "while :; do sleep 1; done"]
+  # once eth0 has an address, asks PID 1 for an orderly shutdown
+  - name: poweroff
+    image: alpine:3.13
+    net: host
+    binds:
+      - /run:/run
+      - /sbin/poweroff:/s6-poweroff:ro
+      - /bin/execlineb:/bin/execlineb:ro
+      - /bin/s6-linux-init-hpr:/bin/s6-linux-init-hpr:ro
+    command: ["sh", "-c", "until ip -4 addr show eth0 | grep -q inet; do sleep 1; done; sleep 2; /s6-poweroff; exec sleep 100000"]
+onshutdown:
+  # services are still up: sleeper is running and eth0 keeps its address
+  - name: first
+    image: alpine:3.13
+    net: host
+    pid: host
+    capabilities:
+      - all
+    binds:
+      - /run:/run
+      - /usr/bin/runc:/usr/bin/runc:ro
+    command: ["sh", "-c", "echo ONSHUTDOWN-000; sleep 2; runc state sleeper | grep -q '\"status\": \"running\"' && ip -4 addr show eth0 | grep -q inet && echo ONSHUTDOWN-ORDER-OK"]
+  - name: second
+    image: alpine:3.13
+    command: ["echo", "ONSHUTDOWN-001"]

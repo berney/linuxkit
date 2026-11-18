@@ -4,12 +4,12 @@ kernel:
   image: linuxkit/kernel:6.18.60
   cmdline: "console=tty0 console=ttyS0 console=ttyAMA0"
 init:
-  - linuxkit/init-s6:e51d1a6a7236d735f0bc8adb75bf84b4338eb7b4
+  - linuxkit/init-s6:9695014aac7cf69592dd141aae8aea0f713f0444
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
   - linuxkit/ca-certificates:695574301bd08dda987dccb31e384f7fab3c5c05
   # s6 longrun: a getty with normal login on each console
-  - linuxkit/getty-s6:cc5fd7f9ba1725f7b997edecaa383a769faaf256
+  - linuxkit/getty-s6:6d70f95e18b3bf22c91ccc8f320d1b30d5762fe2
 onboot:
   - name: sysctl
     image: linuxkit/sysctl:43ac1d39da329c3567fcb9689e5ca99de6d169b6
