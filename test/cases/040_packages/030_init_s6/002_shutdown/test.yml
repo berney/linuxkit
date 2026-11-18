@@ -1,0 +1,21 @@
+kernel:
+  image: linuxkit/kernel:6.18.60
+  # runc_console: onshutdown output on the console, not /var/log/shutdown
+  cmdline: "console=ttyS0 console=ttyAMA0 linuxkit.runc_console=1"
+init:
+  - linuxkit/init-s6:96e66f2ae392b09fd4482e5575a23f72024229f6
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+onboot:
+  # s6-linux-init's poweroff (not -f): asks PID 1 for an orderly shutdown
+  - name: poweroff
+    image: alpine:3.13
+    binds:
+      - /run:/run
+      - /sbin/poweroff:/sbin/poweroff:ro
+      - /bin/execlineb:/bin/execlineb:ro
+      - /bin/s6-linux-init-hpr:/bin/s6-linux-init-hpr:ro
+    command: ["/sbin/poweroff"]
+onshutdown:
+  - name: shutdown
+    image: alpine:3.13
+    command: ["echo", "ONSHUTDOWN RAN"]
