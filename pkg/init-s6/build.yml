@@ -3,3 +3,8 @@ network: true
 arches:
   - amd64
   - arm64
+# pkg/init source for the patched service and rc.init (see fork/, patches/).
+# All of pkg/init, not just cmd/{service,rc.init}: they build against its go.mod and vendor/,
+# and extra-sources only accepts directories.
+extra-sources:
+  - ../init:upstream

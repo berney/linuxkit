@@ -54,6 +54,19 @@ RUN cd util-linux-2.42.4 && \
     make -j$(nproc) column LDFLAGS=-all-static && \
     mkdir -p /out-column/usr/bin && cp column /out-column/usr/bin/
 
+# service and rc.init: pkg/init's source (build.yml extra-sources) + fork/ files + patches/.
+# A patch that no longer applies exactly (no fuzz) fails the build.
+FROM linuxkit/alpine:7f3944798557de5518a56e3437d7ed982701f224 AS fork
+RUN apk add --no-cache go patch
+COPY upstream/ /src/
+COPY fork/ /src/cmd/
+COPY patches/ /patches/
+WORKDIR /src
+RUN for p in /patches/*/*.patch; do patch -p1 --forward --batch --fuzz=0 < "$p" || exit 1; done
+RUN CGO_ENABLED=0 go build -mod=vendor -ldflags "-s -w" -o /out/usr/bin/service ./cmd/service && \
+    CGO_ENABLED=0 go build -mod=vendor -ldflags "-s -w" -o /out/bin/rc.init ./cmd/rc.init && \
+    ln -s rc.init /out/bin/rc.setup
+
 FROM linuxkit/alpine:7f3944798557de5518a56e3437d7ed982701f224 AS mirror
 RUN mkdir -p /out/etc/apk && cp -r /etc/apk/* /out/etc/apk/
 RUN apk add --no-cache --initdb -p /out alpine-baselayout busybox musl
@@ -76,3 +89,4 @@ COPY --from=build /out/sbin/ /sbin/
 COPY --from=build /out-column/ /
 COPY --from=init /init /
 COPY --from=init /sbin/usermode-helper /sbin/
+COPY --from=fork /out/ /

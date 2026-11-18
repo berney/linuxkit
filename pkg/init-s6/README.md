@@ -10,6 +10,28 @@ An alternative to `linuxkit/init` that uses the s6 stack instead of the
 - `column` from util-linux, in `/usr/bin`. s6-frontend uses it to format output.
 - `alpine-baselayout`, `busybox` and `musl` from `linuxkit/alpine`.
 - `/init` and `/sbin/usermode-helper` from `linuxkit/init`.
+- `/usr/bin/service` and `/bin/rc.init` (`/bin/rc.setup` links to it), built
+  from a patched fork of `pkg/init` (see below).
+
+## The `service` and `rc.init` fork
+
+`pkg/init` is never edited. `build.yml` `extra-sources` puts all of `pkg/init`
+into the build context as `upstream/` (all of it, because the commands build
+against its `go.mod` and `vendor/`, and `extra-sources` only takes
+directories). The Dockerfile copies `fork/` (new files) over `upstream/cmd/`
+and applies `patches/*/*.patch` with `patch -p1 --fuzz=0`; a patch that no
+longer applies exactly fails the build. Additions:
+
+- `service run [-stop-timeout 10s] <name>`: runs `/containers/services/<name>`
+  in the foreground for an s6 longrun; SIGTERM → `runc kill TERM`, then `KILL`.
+- `service oneshot <bundle-dir>`: runs one onboot/onshutdown bundle; always exits 0.
+- `rc.setup`: `rc.init`'s mounts (without `/run`), clock, loopback, limits,
+  hostname and resolv.conf; no hotplug and no `/etc/init.d`.
+
+Package hash: a committed change under `pkg/init` changes the `init-s6` tag.
+An uncommitted change under `pkg/init` does not (no `-dirty` suffix), yet the
+build context uses the working tree, so commit `pkg/init` changes before
+building `init-s6`.
 
 ## Versions
 

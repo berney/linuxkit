@@ -1,0 +1,13 @@
+--- a/cmd/rc.init/main.go
++++ b/cmd/rc.init/main.go
+@@ -438,6 +438,10 @@
+ }
+ 
+ func main() {
++	if filepath.Base(os.Args[0]) == "rc.setup" {
++		doSetup()
++		os.Exit(0)
++	}
+ 	if filepath.Base(os.Args[0]) == "rc.shutdown" {
+ 		action := "poweroff"
+ 		if len(os.Args) > 1 {

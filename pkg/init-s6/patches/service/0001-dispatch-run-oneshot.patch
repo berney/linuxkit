@@ -1,0 +1,22 @@
+--- a/cmd/service/main.go
++++ b/cmd/service/main.go
+@@ -47,6 +47,8 @@
+ 		fmt.Printf("  stop        Stop a service\n")
+ 		fmt.Printf("  start       Start a service\n")
+ 		fmt.Printf("  restart     Restart a service\n")
++		fmt.Printf("  run         Run a service container in the foreground (s6 longrun)\n")
++		fmt.Printf("  oneshot     Run an onboot/onshutdown bundle to completion (s6-rc oneshot)\n")
+ 		fmt.Printf("  help        Print this message\n")
+ 		fmt.Printf("\n")
+ 		fmt.Printf("Run '%s COMMAND --help' for more information on the command\n", filepath.Base(os.Args[0]))
+@@ -111,6 +113,10 @@
+ 		restartCmd(ctx, args[1:])
+ 	case "system-init":
+ 		systemInitCmd(ctx, args[1:])
++	case "run":
++		os.Exit(runCmd(args[1:]))
++	case "oneshot":
++		os.Exit(oneshotCmd(args[1:]))
+ 	default:
+ 		fmt.Printf("%q is not valid command.\n\n", args[0])
+ 		flag.Usage()
