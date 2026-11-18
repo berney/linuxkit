@@ -88,6 +88,9 @@ After `linuxkit build` has assembled everything except the kernel (`init` images
 with `docker run --network=none`. The step reads a tar of the assembled image on stdin and writes a
 tar of files to add on stdout. Its stderr is shown, and a non-zero exit fails the build.
 Steps run in `init` order, and each sees the files added by earlier steps.
+Unlike other images, whose code only runs when the built system boots, a build step runs the
+`init` image's own command on the build host's Docker (or podman) during `linuxkit build`, with
+`--network=none`, so only use `init` images you trust.
 
 ### `onboot`
 
