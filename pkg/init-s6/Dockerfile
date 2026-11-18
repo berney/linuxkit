@@ -67,6 +67,15 @@ RUN CGO_ENABLED=0 go build -mod=vendor -ldflags "-s -w" -o /out/usr/bin/service 
     CGO_ENABLED=0 go build -mod=vendor -ldflags "-s -w" -o /out/bin/rc.init ./cmd/rc.init && \
     ln -s rc.init /out/bin/rc.setup
 
+# lk-s6-gen: s6-rc sources from the assembled image, run by libexec/build-step.
+FROM linuxkit/alpine:7f3944798557de5518a56e3437d7ed982701f224 AS gen
+RUN apk add --no-cache go
+COPY cmd/lk-s6-gen/ /src/
+WORKDIR /src
+RUN CGO_ENABLED=0 go test ./... && \
+    CGO_ENABLED=0 go build -ldflags "-s -w" -o /out/usr/libexec/lk-s6/lk-s6-gen .
+COPY libexec/build-step /out/usr/libexec/lk-s6/
+
 FROM linuxkit/alpine:7f3944798557de5518a56e3437d7ed982701f224 AS mirror
 RUN mkdir -p /out/etc/apk && cp -r /etc/apk/* /out/etc/apk/
 RUN apk add --no-cache --initdb -p /out alpine-baselayout busybox musl
@@ -90,3 +99,5 @@ COPY --from=build /out-column/ /
 COPY --from=init /init /
 COPY --from=init /sbin/usermode-helper /sbin/
 COPY --from=fork /out/ /
+COPY --from=gen /out/ /
+LABEL org.mobyproject.build-step='["/usr/libexec/lk-s6/build-step"]'

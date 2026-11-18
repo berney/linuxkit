@@ -1,0 +1,8 @@
+#!/bin/execlineb -P
+# linuxkit build step (label org.mobyproject.build-step): stdin is the assembled image tar,
+# stdout a tar of the generated s6-rc sources and compiled database.
+backtick -E t { mktemp -d }
+if { /usr/libexec/lk-s6/lk-s6-gen ${t}/root ${t}/o/usr/share/s6/sources ${t}/all }
+if { mkdir -p ${t}/o/etc/s6-rc/compiled }
+if { fdmove -c 1 2 s6-rc-compile ${t}/o/etc/s6-rc/compiled/current ${t}/all }
+tar -c -C ${t}/o etc usr
