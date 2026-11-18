@@ -27,11 +27,11 @@ start=$(date +%s)
 linuxkit run qemu --state state "${NAME}" > run.log 2>&1 &
 runner=$!
 
-# rc.shutdown gives up on s6-rc after 60 s: boot plus that plus the rest of shutdown
+# rc.shutdown kills the hung boot transition instead of waiting for it: poweroff is quick
 i=0
 while kill -0 "${runner}" 2>/dev/null; do
 	i=$((i + 1))
-	[ "$i" -lt 120 ] || { cat run.log; echo "VM did not power off within 120 s"; exit 1; }
+	[ "$i" -lt 60 ] || { cat run.log; echo "VM did not power off within 60 s"; exit 1; }
 	sleep 1
 done
 runner=
