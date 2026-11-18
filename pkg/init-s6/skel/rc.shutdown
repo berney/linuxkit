@@ -4,6 +4,8 @@
 # changes can take it; SIGTERM would stop half-started longruns and is ignored while a oneshot hangs.
 foreground { fuser -s -k -KILL /run/s6-rc/lock }
 # lk-onshutdown is not in default: bringing it up runs the containers in manifest order.
-foreground { s6-rc -v2 -bu change lk-onshutdown }
+# -t ends a hung container (later ones are skipped); timeout bounds s6-rc's lock wait, which -t
+# does not: KILL, as s6-rc ignores TERM while a oneshot hangs, and later than -t so -t wins.
+foreground { timeout -s KILL 125 s6-rc -v2 -t 120000 -bu change lk-onshutdown }
 # Bounded stop; shutdownd's SIGTERM/SIGKILL of everything finishes whatever is left.
 s6-rc -v2 -t 60000 -bda change

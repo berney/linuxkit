@@ -30,16 +30,23 @@ into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
 - `poweroff`/`reboot`/`halt` (not `-f`) ask PID 1 to shut down. `rc.shutdown`,
   like `linuxkit/init`, runs the onshutdown containers first, while every
   service (network, containerd, ...) is still up, then stops the services:
-  1. `fuser -k -KILL /run/s6-rc/lock` kills any s6-rc still holding the lock,
-     e.g. a boot transition hung on an onboot container or a service that never
-     gets ready; otherwise the next steps would wait for it forever.
+  1. `fuser -s -k -KILL /run/s6-rc/lock` kills any s6-rc still holding the
+     lock, e.g. a boot transition hung on an onboot container or a service that
+     never gets ready; otherwise the next steps would wait for it forever.
      SIGTERM would make it stop half-started services and is ignored while a
      oneshot hangs.
-  2. `s6-rc -u change lk-onshutdown`: the generator makes each onshutdown
-     container a oneshot `lk-onshutdown-<NNN-name>`, chained in manifest order,
-     in the bundle `lk-onshutdown`, which is not in `default`. Their output is on
-     the console only with `linuxkit.runc_console=1`, as with `linuxkit/init`.
+  2. `s6-rc -t 120000 -u change lk-onshutdown`: the generator makes each
+     onshutdown container a oneshot `lk-onshutdown-<NNN-name>`, chained in
+     manifest order, in the bundle `lk-onshutdown`, which is not in `default`.
+     Each always succeeds, so one container failing does not stop the others.
+     The step gives up after 120 s; the containers after a hung one are then
+     skipped. `timeout -s KILL 125` also bounds the lock wait (not covered by
+     `-t`) in the early-boot window where s6-rc takes the lock just after the
+     `fuser` kill. Their output is on the console only with
+     `linuxkit.runc_console=1`, as with `linuxkit/init`.
   3. `s6-rc -t 60000 -da change` stops every service, giving up after 60 s.
+     It also logs "stopping" for the `lk-onshutdown-*` oneshots, which have no
+     `down` script, so that is a no-op.
 
   s6-linux-init then kills the remaining processes, unmounts and powers off.
 - `/lib/mdev/nvme-ebs`: for NVMe disks whose serial is an EBS volume id

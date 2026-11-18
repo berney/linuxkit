@@ -141,7 +141,8 @@ func Generate(root, out string) ([]string, error) {
 		if len(chain) > 0 {
 			deps = []string{chain[len(chain)-1]}
 		}
-		w.oneshot(n, "/usr/bin/service oneshot /containers/onshutdown/"+b, deps)
+		// exit 0: a crashed service must not stop the chain
+		w.oneshot(n, "foreground { /usr/bin/service oneshot /containers/onshutdown/"+b+" } exit 0", deps)
 		chain = append(chain, n)
 	}
 	w.bundle("lk-onshutdown", chain)

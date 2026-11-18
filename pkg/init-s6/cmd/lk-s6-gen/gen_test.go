@@ -219,7 +219,7 @@ func TestGenerateOnshutdownChain(t *testing.T) {
 			t.Errorf("%s deps = %v", c[0], got)
 		}
 	}
-	if got, want := read(t, filepath.Join(out, "lk-onshutdown-001-b/up")), "/usr/bin/service oneshot /containers/onshutdown/001-b\n"; got != want {
+	if got, want := read(t, filepath.Join(out, "lk-onshutdown-001-b/up")), "foreground { /usr/bin/service oneshot /containers/onshutdown/001-b } exit 0\n"; got != want {
 		t.Errorf("up = %q, want %q", got, want)
 	}
 	for _, n := range list(t, filepath.Join(out, "default/contents.d")) {
