@@ -64,9 +64,11 @@ onshutdown). The log file `current` gets ISO 8601 timestamps and no prefix;
 the copy on `s6-log`'s stdout goes to the console (through the catch-all
 logger at boot, through `rc.shutdown` at shutdown) as `<NNN-name>: <line>`.
 `linuxkit.runc_console=1` changes nothing for these: `service oneshot` always
-writes the container's output to its own stdout/stderr. A container that
-leaves a process holding its stdout keeps its `s6-log`, and so the oneshot,
-from finishing.
+writes the container's output to its own stdout/stderr. The up script execs
+into `service oneshot` with `s6-log` as its child (`pipeline -w`), so the step
+ends when the container does; a process the container leaves behind holding
+its stdout keeps only that `s6-log` alive, and the next step may start before
+`s6-log` has written the last lines.
 
 ## The `service` and `rc.init` fork
 

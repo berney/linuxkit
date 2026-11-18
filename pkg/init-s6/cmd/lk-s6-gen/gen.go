@@ -238,8 +238,10 @@ func (w *writer) bundle(name string, contents []string) {
 // oneshotUp runs a container with its output in an s6-log of its own: the log file gets ISO
 // timestamps, the copy on stdout (to the s6-rc caller, so the console) a "<b>: " prefix.
 // exit 0: a failed or crashed container must not stop the chain or fail boot.
+// pipeline -w execs into service with s6-log as the child, so the step ends when service does,
+// even if a container left a process holding its stdout (s6-log then lives on with it).
 func oneshotUp(kind, b string) string {
 	dir := "/var/log/" + kind + "/" + b
-	return "foreground { if { mkdir -p " + dir + " } pipeline { fdmove -c 2 1 /usr/bin/service oneshot /containers/" + kind + "/" + b +
-		" } s6-log -b -- T s1000000 n10 " + dir + " p" + b + ": 1 } exit 0"
+	return "foreground { if { mkdir -p " + dir + " } pipeline -w { s6-log -b -- T s1000000 n10 " + dir + " p" + b +
+		": 1 } fdmove -c 2 1 /usr/bin/service oneshot /containers/" + kind + "/" + b + " } exit 0"
 }
