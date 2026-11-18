@@ -19,8 +19,6 @@ services:
   # EC2 Stop presses the ACPI power button: acpid-s6 asks s6-linux-init for a clean poweroff
   - name: acpid
     image: linuxkit/acpid-s6:9c9a7606a0cbd25a6b2efe1ff5feb9816a119faf
-  - name: rngd
-    image: linuxkit/rngd:984eb580ecb63986f07f626b61692a97aacd7198
   - name: dhcpcd2
     image: linuxkit/dhcpcd:b87e9ececac55a65eaa592f4dd8b4e0c3009afdb
     command: ["/sbin/dhcpcd", "--nobackground", "-f", "/dhcpcd.conf"]
