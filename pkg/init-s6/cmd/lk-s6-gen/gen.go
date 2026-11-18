@@ -63,7 +63,9 @@ func Generate(root, out string) ([]string, error) {
 	if known["mdevd-coldplug"] {
 		volDeps = append(volDeps, "mdevd-coldplug")
 	}
-	w.oneshot("lk-volumes", "exec -a volumes /usr/bin/service", volDeps)
+	// volumes exits 1 when there are none (/containers/volumes absent); like a failed
+	// onboot step, that must not block boot
+	w.oneshot("lk-volumes", "foreground { exec -a volumes /usr/bin/service } exit 0", volDeps)
 	prev, onbootNames := "lk-volumes", []string{}
 	for _, b := range onboot {
 		n := "lk-onboot-" + b

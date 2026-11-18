@@ -81,7 +81,7 @@ func TestGenerateOnbootChain(t *testing.T) {
 	if got := list(t, filepath.Join(out, "lk-onboot/contents.d")); !reflect.DeepEqual(got, []string{"lk-onboot-000-sysctl", "lk-onboot-001-dhcpcd"}) {
 		t.Errorf("lk-onboot contents = %v", got)
 	}
-	if got, want := read(t, filepath.Join(out, "lk-volumes/up")), "exec -a volumes /usr/bin/service\n"; got != want {
+	if got, want := read(t, filepath.Join(out, "lk-volumes/up")), "foreground { exec -a volumes /usr/bin/service } exit 0\n"; got != want {
 		t.Errorf("lk-volumes up = %q, want %q", got, want)
 	}
 }
