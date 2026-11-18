@@ -79,6 +79,16 @@ and set up basic filesystem mounts. in the case of a LinuxKit system. For ease o
 modification `runc` and `containerd` images, which just contain these programs are added here
 rather than bundled into the `init` container.
 
+#### Init image build steps
+
+An `init` image can declare a build step with the label `org.mobyproject.build-step`, whose value is
+a JSON array with the command to run, for example `LABEL org.mobyproject.build-step='["/usr/bin/build-step"]'`.
+After `linuxkit build` has assembled everything except the kernel (`init` images, `volumes`,
+`onboot`, `onshutdown` and `services` containers and `files`), it runs the command in that image
+with `docker run --network=none`. The step reads a tar of the assembled image on stdin and writes a
+tar of files to add on stdout. Its stderr is shown, and a non-zero exit fails the build.
+Steps run in `init` order, and each sees the files added by earlier steps.
+
 ### `onboot`
 
 The `onboot` section is a list of images. These images are run before any other

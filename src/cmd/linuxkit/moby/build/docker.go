@@ -17,11 +17,17 @@ func dockerRun(dockerContext string, input io.Reader, output io.Writer, img stri
 	if err := selection.Run(context.Background(), nil, nil, nil, "pull", img); err != nil {
 		return err
 	}
+	return dockerRunImage(selection, input, output, nil, img, runEnv, imageArgs...)
+}
+
+// dockerRunImage runs img, which must already be present in the selected context.
+// stderr, if not nil, also receives the container's stderr.
+func dockerRunImage(selection dockercontext.Selection, input io.Reader, output, stderr io.Writer, img string, runEnv []string, imageArgs ...string) error {
 	args := []string{"run", "--network=none", "--log-driver=none", "--rm", "-i"}
 	for _, e := range runEnv {
 		args = append(args, "-e", e)
 	}
 	args = append(args, img)
 	args = append(args, imageArgs...)
-	return selection.Run(context.Background(), input, output, nil, args...)
+	return selection.Run(context.Background(), input, output, stderr, args...)
 }

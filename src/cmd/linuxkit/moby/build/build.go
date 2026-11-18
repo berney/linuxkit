@@ -190,7 +190,8 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 	}
 
 	// do we have an inTar
-	iw := tar.NewWriter(w)
+	out := &teeWriter{w: w}
+	iw := tar.NewWriter(out)
 
 	// add additions
 	addition := additions[opts.BuilderType]
@@ -238,6 +239,40 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 				return fmt.Errorf("close error: %v", err)
 			}
 		}
+	}
+
+	// init images may declare a build step, which needs everything after the kernel replayed to it
+	var steps []buildStep
+	for i, ii := range m.InitRefs() {
+		src, err := imageSource(ii, opts.Pull, opts.CacheDir, opts.DockerCache, opts.DockerContext, imagespec.Platform{OS: "linux", Architecture: opts.Arch})
+		if err != nil {
+			return fmt.Errorf("could not pull image %s: %v", ii, err)
+		}
+		config, err := src.Config()
+		if err != nil {
+			return fmt.Errorf("failed to retrieve config for %s: %v", ii, err)
+		}
+		args, err := buildStepArgs(config.Labels)
+		if err != nil {
+			return fmt.Errorf("init image %s: %v", ii, err)
+		}
+		if args != nil {
+			steps = append(steps, buildStep{location: fmt.Sprintf("init[%d]", i), ref: ii, src: src, args: args})
+		}
+	}
+	if len(steps) != 0 {
+		if err := iw.Flush(); err != nil {
+			return err
+		}
+		sofar, err := os.CreateTemp(filepath.Join(MobyDir, "tmp"), "build-step-")
+		if err != nil {
+			return err
+		}
+		defer func() {
+			_ = sofar.Close()
+			_ = os.Remove(sofar.Name())
+		}()
+		out.tee = sofar
 	}
 
 	// convert init images to tarballs
@@ -393,6 +428,12 @@ func Build(m moby.Moby, w io.Writer, opts BuildOpts) error {
 	// add files
 	if err := filesystem(m, iw, idMap); err != nil {
 		return fmt.Errorf("failed to add filesystem parts: %v", err)
+	}
+
+	for _, step := range steps {
+		if err := runBuildStep(step, opts.DockerContext, out.tee, iw); err != nil {
+			return err
+		}
 	}
 
 	// add anything additional for this output type
