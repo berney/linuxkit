@@ -1,0 +1,39 @@
+kernel:
+  image: linuxkit/kernel:6.18.60
+  cmdline: "console=ttyS0 console=ttyAMA0"
+init:
+  - linuxkit/init-s6:d4f22f9ab2c4bf0e487127f4f15f8f1f5d69fb26
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+onboot:
+  - name: say
+    image: alpine:3.13
+    command: ["sh", "-c", "echo LOG-OUT-1; echo LOG-OUT-2; echo LOG-ERR-1 >&2"]
+  # say's s6-log has exited by now; check reports on the console (prefixed)
+  - name: check
+    image: alpine:3.13
+    binds:
+      - /var/log:/var/log
+      - /check.sh:/check.sh:ro
+    command: ["sh", "/check.sh"]
+  # own step: a poweroff from check would kill its s6-log before it flushed
+  - name: poweroff
+    image: alpine:3.13
+    binds:
+      - /run:/run
+      - /sbin/poweroff:/sbin/poweroff:ro
+      - /bin/execlineb:/bin/execlineb:ro
+      - /bin/s6-linux-init-hpr:/bin/s6-linux-init-hpr:ro
+    command: ["/sbin/poweroff"]
+onshutdown:
+  - name: bye
+    image: alpine:3.13
+    command: ["echo", "LOG-SHUTDOWN-1"]
+  # /var is still mounted at onshutdown time: show the previous step's log file
+  - name: show
+    image: alpine:3.13
+    binds:
+      - /var/log:/var/log
+    command: ["sh", "-c", "sed 's/^/SHOWLOG /' /var/log/onshutdown/000-bye/current"]
+files:
+  - path: check.sh
+    source: ./check.sh
