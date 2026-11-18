@@ -26,6 +26,16 @@ config:
     - /bin/s6-svc:/bin/s6-svc:ro
     - /bin/s6-svlisten:/bin/s6-svlisten:ro
     - /bin/s6-svstat:/bin/s6-svstat:ro
+    # s6-rc and s6-svc wait for state changes through s6-ftrigrd; oneshots go through s6-sudo
+    - /bin/s6-svlisten1:/bin/s6-svlisten1:ro
+    - /bin/s6-svwait:/bin/s6-svwait:ro
+    - /bin/s6-ftrigrd:/bin/s6-ftrigrd:ro
+    - /bin/s6-sudo:/bin/s6-sudo:ro
+    - /bin/s6-sudoc:/bin/s6-sudoc:ro
+    - /bin/s6-ipcclient:/bin/s6-ipcclient:ro
+    - /bin/exec:/bin/exec:ro
+    # s6 system poweroff|reboot
+    - /bin/s6-linux-init-hpr:/bin/s6-linux-init-hpr:ro
     - /bin/background:/bin/background:ro
     - /bin/envfile:/bin/envfile:ro
     - /bin/fdclose:/bin/fdclose:ro
