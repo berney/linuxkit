@@ -9,7 +9,7 @@ init:
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
   - linuxkit/ca-certificates:695574301bd08dda987dccb31e384f7fab3c5c05
   # s6 longrun: a getty with normal login on each console
-  - linuxkit/getty-s6:12109524982abad560c42ae44ba319ba0a13febb
+  - linuxkit/getty-s6:cc5fd7f9ba1725f7b997edecaa383a769faaf256
 onboot:
   - name: sysctl
     image: linuxkit/sysctl:43ac1d39da329c3567fcb9689e5ca99de6d169b6

@@ -4,7 +4,12 @@
 fdmove -c 2 1
 foreground { rm -rf /run/getty }
 if { mkdir -p /run/getty }
-foreground { if { eltest -f /etc/getty.shadow } cp /etc/getty.shadow /etc/shadow }
+# / is read-only: bind the password file over /etc/shadow instead of copying it
+foreground {
+  if { eltest -f /etc/getty.shadow }
+  if -n { mount --bind /etc/getty.shadow /etc/shadow }
+  echo "getty: error: cannot bind /etc/getty.shadow on /etc/shadow"
+}
 if {
   forbacktickx -E -C -d " \n" opt { cat /proc/cmdline }
   case -N -- $opt {

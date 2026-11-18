@@ -1,0 +1,21 @@
+kernel:
+  image: linuxkit/kernel:6.18.60
+  cmdline: "console=ttyS0 console=ttyAMA0"
+init:
+  - linuxkit/init-s6:e51d1a6a7236d735f0bc8adb75bf84b4338eb7b4
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+  - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
+  - linuxkit/getty-s6:cc5fd7f9ba1725f7b997edecaa383a769faaf256
+services:
+  # sshd-s6 brings the binds for /run, the host /etc (as /hostroot/etc) and the s6 tools (and needs containerd-s6)
+  - name: check
+    image: linuxkit/sshd-s6:7240ccadd1507c56e0f25d520637a90f26da13a8
+    binds.add:
+      - /check.sh:/check.sh:ro
+    command: ["sh", "/check.sh"]
+files:
+  - path: etc/getty.shadow
+    # sets the root password to "abcdefgh" (without quotes)
+    contents: 'root:$6$6tPd2uhHrecCEKug$8mKfcgfwguP7f.BLdZsT1Wz7WIIJOBY1oUFHzIv9/O71M2J0EPdtFqFGTxB1UK5ejqQxRFQ.ZSG9YXR0SNsc11:17322:0:::::'
+  - path: check.sh
+    source: ./check.sh
