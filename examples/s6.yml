@@ -2,7 +2,7 @@
 # Try `s6 live status` or `s6-rc -a list` from the getty (console) or sshd.
 kernel:
   image: linuxkit/kernel:6.18.60
-  cmdline: "console=tty0 console=ttyS0 console=ttyAMA0"
+  cmdline: "console=tty0 console=ttyS0 console=ttyAMA0 loglevel=4"
 init:
   - linuxkit/init-s6:0900ead878767582a8084444dc256773d0d4f26a
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
