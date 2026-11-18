@@ -86,15 +86,42 @@ func TestExtractHardlinkMarker(t *testing.T) {
 }
 
 func TestExtractRejects(t *testing.T) {
-	// hardlink to a target outside the extracted prefixes, and a fifo
+	// hardlink to a target outside the extracted prefixes, and a fifo in a package definition
 	if err := extract(hardlinkTar(t, "bin/sh", "etc/init.d/x"), t.TempDir()); err == nil || !strings.Contains(err.Error(), "etc/init.d/x") {
 		t.Errorf("hardlink outside: err = %v", err)
 	}
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	tw.WriteHeader(&tar.Header{Name: "containers/f", Typeflag: tar.TypeFifo, Mode: 0o644})
+	tw.WriteHeader(&tar.Header{Name: "usr/share/s6/sources/x/f", Typeflag: tar.TypeFifo, Mode: 0o644})
 	tw.Close()
-	if err := extract(&buf, t.TempDir()); err == nil || !strings.Contains(err.Error(), "containers/f") {
+	if err := extract(&buf, t.TempDir()); err == nil || !strings.Contains(err.Error(), "usr/share/s6/sources/x/f") {
 		t.Errorf("fifo: err = %v", err)
 	}
+}
+
+// A container rootfs (device nodes and all) is not extracted and doesn't stop Generate.
+func TestExtractSkipsRootfs(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, h := range []*tar.Header{
+		{Name: "containers/onboot/000-poweroff/", Typeflag: tar.TypeDir, Mode: 0o755},
+		{Name: "containers/onboot/000-poweroff/config.json", Typeflag: tar.TypeReg, Mode: 0o644},
+		{Name: "containers/onboot/000-poweroff/rootfs/dev/null", Typeflag: tar.TypeChar, Mode: 0o666, Devmajor: 1, Devminor: 3},
+		{Name: "containers/onboot/000-poweroff/rootfs/bin/sh", Typeflag: tar.TypeReg, Mode: 0o755},
+	} {
+		if err := tw.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tw.Close()
+	root := t.TempDir()
+	if err := extract(&buf, root); err != nil {
+		t.Fatal(err)
+	}
+	exists(t, filepath.Join(root, "containers/onboot/000-poweroff/config.json"))
+	if _, err := os.Lstat(filepath.Join(root, "containers/onboot/000-poweroff/rootfs")); !os.IsNotExist(err) {
+		t.Errorf("rootfs extracted: %v", err)
+	}
+	out, _ := gen(t, root)
+	exists(t, filepath.Join(out, "lk-onboot-000-poweroff/up"))
 }

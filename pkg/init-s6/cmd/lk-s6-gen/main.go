@@ -41,8 +41,16 @@ func main() {
 	}
 }
 
-// extracted: the only parts of the image Generate reads.
+// extracted: the only parts of the image Generate reads. Under containers/ only the
+// <kind>/<name>/ directories and their config.json and runtime.json (see bundleFile).
 var extracted = []string{"containers/", "etc/init.d/", "etc/shutdown.d/", "usr/share/s6/sources/"}
+
+// bundleFile reports whether a containers/ entry is one Generate reads; the rest
+// (rootfs contents, with device nodes and the like) is skipped.
+func bundleFile(name string) bool {
+	parts := strings.Split(strings.TrimSuffix(name, "/"), "/")
+	return len(parts) <= 3 || len(parts) == 4 && (parts[3] == "config.json" || parts[3] == "runtime.json")
+}
 
 // extract writes directories, regular files and symlinks under the extracted prefixes
 // from the tar r into root. The image tar repeats paths across layers; the last entry wins
@@ -65,7 +73,7 @@ func extract(r io.Reader, root string) error {
 		for _, p := range extracted {
 			keep = keep || strings.HasPrefix(name, p)
 		}
-		if !keep || strings.Contains(name, "..") {
+		if !keep || strings.Contains(name, "..") || strings.HasPrefix(name, "containers/") && !bundleFile(name) {
 			continue
 		}
 		p := filepath.Join(root, name)
