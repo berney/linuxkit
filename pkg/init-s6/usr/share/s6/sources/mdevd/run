@@ -1,0 +1,4 @@
+#!/bin/execlineb -P
+# ready (-D) once listening; rebroadcast handled events (-O) so coldplug can wait for them
+fdmove -c 2 1
+mdevd -D 3 -O 4

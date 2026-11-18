@@ -1,0 +1,4 @@
+#!/bin/execlineb -P
+# Stop every s6-rc service, then run the onshutdown containers in manifest order.
+foreground { s6-rc -v2 -bda change }
+exec -a onshutdown /usr/bin/service

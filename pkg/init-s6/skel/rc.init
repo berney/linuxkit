@@ -1,0 +1,5 @@
+#!/bin/execlineb -P
+# s6-linux-init stage 2: LinuxKit system setup, then the default bundle of the
+# s6-rc database compiled at build time (/etc/s6.conf bootdb).
+foreground { /bin/rc.setup }
+s6 system boot

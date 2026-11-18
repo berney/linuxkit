@@ -1,0 +1,3 @@
+#!/bin/execlineb -S1
+# telinit <bundle>, via s6-linux-init-runleveld. Boot uses `s6 system boot` instead.
+s6-rc -v2 -up change $1

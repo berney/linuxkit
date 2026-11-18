@@ -41,10 +41,6 @@ RUN cd s6-linux-init-1.2.0.2 && ./configure $SKAWARE_FLAGS --skeldir=/etc/s6-lin
 RUN cd mdevd-0.1.8.2 && ./configure $SKAWARE_FLAGS && make -j$(nproc) && make DESTDIR=/out install
 RUN cd s6-frontend-0.2.0.0 && ./configure $SKAWARE_FLAGS --enable-util-linux && make -j$(nproc) && make DESTDIR=/out install
 
-# halt/poweroff/reboot/shutdown exactly as s6-linux-init-maker writes them, replacing busybox's.
-RUN /out/bin/s6-linux-init-maker -f /out/etc/s6-linux-init/skel /tmp/s6li && mkdir -p /out/sbin && \
-    cp -P /tmp/s6li/bin/halt /tmp/s6li/bin/poweroff /tmp/s6li/bin/reboot /tmp/s6li/bin/shutdown /out/sbin/
-
 # util-linux: only column, for s6-frontend's formatted output. column can't be selected with
 # --disable-all-programs, so configure everything and build just the column target.
 RUN cd util-linux-2.42.4 && \
@@ -53,6 +49,16 @@ RUN cd util-linux-2.42.4 && \
       --without-systemd --without-udev && \
     make -j$(nproc) column LDFLAGS=-all-static && \
     mkdir -p /out-column/usr/bin && cp column /out-column/usr/bin/
+
+# s6-linux-init: /etc/s6-linux-init/current from skel/ (execline), and its init, halt, poweroff,
+# reboot, shutdown and telinit in /sbin, replacing busybox's. -1: catch-all log echoed to the
+# console; -t 2: ISO 8601 timestamps; /sbin in PATH for mdev.conf's modprobe. No -d:
+# rc.setup mounts /dev.
+COPY skel/ /skel/
+RUN mkdir -p /out-s6li/etc/s6-linux-init /out-s6li/sbin && \
+    /out/bin/s6-linux-init-maker -1 -t 2 -p /usr/bin:/usr/sbin:/bin:/sbin -f /skel \
+      /out-s6li/etc/s6-linux-init/current && \
+    cp -a /out-s6li/etc/s6-linux-init/current/bin/. /out-s6li/sbin/
 
 # service and rc.init: pkg/init's source (build.yml extra-sources) + fork/ files + patches/.
 # A patch that no longer applies exactly (no fuzz) fails the build.
@@ -80,7 +86,7 @@ FROM linuxkit/alpine:7f3944798557de5518a56e3437d7ed982701f224 AS mirror
 RUN mkdir -p /out/etc/apk && cp -r /etc/apk/* /out/etc/apk/
 RUN apk add --no-cache --initdb -p /out alpine-baselayout busybox musl
 # s6-linux-init provides these.
-RUN rm /out/sbin/halt /out/sbin/poweroff /out/sbin/reboot
+RUN rm /out/sbin/init /out/sbin/halt /out/sbin/poweroff /out/sbin/reboot
 
 # Add /etc/ssl/certs so it can be bind-mounted into metadata package
 RUN mkdir -p /out/etc/ssl/certs
@@ -94,10 +100,13 @@ CMD []
 WORKDIR /
 COPY --from=mirror /out/ /
 COPY --from=build /out/bin/ /bin/
-COPY --from=build /out/sbin/ /sbin/
+COPY --from=build /out-s6li/ /
 COPY --from=build /out-column/ /
 COPY --from=init /init /
 COPY --from=init /sbin/usermode-helper /sbin/
 COPY --from=fork /out/ /
 COPY --from=gen /out/ /
+COPY --chown=0:0 etc/ /etc/
+COPY --chown=0:0 lib/ /lib/
+COPY --chown=0:0 usr/ /usr/
 LABEL org.mobyproject.build-step='["/usr/libexec/lk-s6/build-step"]'

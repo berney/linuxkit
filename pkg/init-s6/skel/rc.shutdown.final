@@ -1,0 +1,3 @@
+#!/bin/execlineb -P
+# Nothing to do after filesystems are unmounted.
+exit 0

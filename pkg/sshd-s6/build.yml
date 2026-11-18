@@ -15,6 +15,7 @@ config:
     - /sys:/sys
     # s6-rc's live dir links to the compiled db by absolute path
     - /etc/s6-rc:/etc/s6-rc:ro
+    - /etc/s6.conf:/etc/s6.conf:ro
     # host s6 tools (static) and what `s6 live|process ...` execs
     - /bin/s6:/bin/s6:ro
     - /bin/s6-frontend:/bin/s6-frontend:ro

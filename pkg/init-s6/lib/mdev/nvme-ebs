@@ -1,0 +1,37 @@
+#!/bin/execlineb -P
+# mdevd hook for nvme[0-9]+n[0-9]+(p[0-9]+)?: on add, link /dev/disk/by-id/vol-<id>
+# and nvme-Amazon_Elastic_Block_Store_vol<id> (-part<N> for partitions) to the device when
+# the disk serial is an EBS volume id (vol<id>); on remove, delete the links to it.
+importas -i ACTION ACTION
+importas -i MDEV MDEV
+case -- $ACTION
+{
+  add {
+    case -N -- $MDEV
+    {
+      "(nvme[0-9]+n[0-9]+)(p([0-9]+))?" {
+        importas -i disk 1
+        importas -D "" partn 3
+        backtick -E sfx { case -- $partn { "[0-9]+" { echo -part${partn} } } echo }
+        backtick -E -D "" serial { redirfd -r 0 /sys/block/${disk}/device/serial cat }
+        # serials are space-padded to 20 characters
+        case -N -- $serial
+        {
+          "vol([0-9a-f]+) *" {
+            importas -i id 1
+            if { mkdir -p /dev/disk/by-id }
+            if { ln -sfn ../../${MDEV} /dev/disk/by-id/vol-${id}${sfx} }
+            ln -sfn ../../${MDEV} /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol${id}${sfx}
+          }
+        }
+      }
+    }
+  }
+  remove {
+    elglob -0 links /dev/disk/by-id/*
+    forx -E link { $links }
+    backtick -E -D "" target { readlink $link }
+    if -t { eltest $target = ../../${MDEV} }
+    rm -f $link
+  }
+}

@@ -5,13 +5,37 @@ An alternative to `linuxkit/init` that uses the s6 stack instead of the
 
 - skalibs, execline, s6, s6-rc, s6-linux-init, mdevd and s6-frontend, built
   from skarnet.org source and linked statically. The binaries are in `/bin`.
-  s6-linux-init's `halt`, `poweroff`, `reboot` and `shutdown` are in `/sbin`
-  and replace busybox's.
+  s6-linux-init's `init`, `halt`, `poweroff`, `reboot`, `shutdown` and
+  `telinit` are in `/sbin` and replace busybox's.
 - `column` from util-linux, in `/usr/bin`. s6-frontend uses it to format output.
 - `alpine-baselayout`, `busybox` and `musl` from `linuxkit/alpine`.
 - `/init` and `/sbin/usermode-helper` from `linuxkit/init`.
 - `/usr/bin/service` and `/bin/rc.init` (`/bin/rc.setup` links to it), built
   from a patched fork of `pkg/init` (see below).
+- `/etc/s6.conf`, mdevd definitions in `/usr/share/s6/sources`, `/etc/mdev.conf`
+  and `/lib/mdev/nvme-ebs`.
+
+## Boot and shutdown
+
+The Dockerfile runs `s6-linux-init-maker -1 -t 2 -p /usr/bin:/usr/sbin:/bin:/sbin -f skel`
+into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
+
+- `/init` copies the initramfs to a tmpfs and execs `/sbin/init`, which mounts
+  `/run` and runs `s6-svscan` as PID 1 with the catch-all logger
+  (`/run/uncaught-logs`, also echoed to the console).
+- `rc.init`: `/bin/rc.setup`, then `s6 system boot`, which starts the `default`
+  bundle of the s6-rc database compiled at build time
+  (`/etc/s6-rc/compiled/current`). `mdevd` and `mdevd-coldplug` are in it;
+  `lk-volumes` and so the onboot containers wait for coldplug.
+- `poweroff`/`reboot`/`halt` (not `-f`) ask PID 1 to shut down. `rc.shutdown`
+  stops every s6-rc service, then runs the onshutdown containers in order
+  (`service` as `onshutdown`; their output is on the console only with
+  `linuxkit.runc_console=1`, as with `linuxkit/init`). s6-linux-init then
+  kills the remaining processes, unmounts and powers off.
+- `/lib/mdev/nvme-ebs`: for NVMe disks whose serial is an EBS volume id
+  (`vol…`), `/dev/disk/by-id/vol-<id>` and
+  `nvme-Amazon_Elastic_Block_Store_vol<id>` (`-part<N>` for partitions), on
+  hot-attach too.
 
 ## The `service` and `rc.init` fork
 
