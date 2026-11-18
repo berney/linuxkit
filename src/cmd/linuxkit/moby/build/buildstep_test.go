@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/containerd/containerd/v2/pkg/reference"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -45,7 +46,9 @@ func TestBuildStepArgsInvalid(t *testing.T) {
 func TestBuildStepAppendOutput(t *testing.T) {
 	var in bytes.Buffer
 	tw := tar.NewWriter(&in)
-	if err := tw.WriteHeader(&tar.Header{Name: "etc/build-step-ran", Mode: 0644, Size: 2}); err != nil {
+	// the step's own times, as PAX records too: the output must not keep them
+	now := time.Now()
+	if err := tw.WriteHeader(&tar.Header{Name: "etc/build-step-ran", Mode: 0644, Size: 2, ModTime: now, AccessTime: now, ChangeTime: now, Format: tar.FormatPAX}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tw.Write([]byte("ok")); err != nil {
@@ -71,6 +74,14 @@ func TestBuildStepAppendOutput(t *testing.T) {
 	}
 	if hdr.Name != "etc/build-step-ran" || hdr.PAXRecords[moby.PaxRecordLinuxkitSource] != "linuxkit.build-step" || hdr.PAXRecords[moby.PaxRecordLinuxkitLocation] != "init[1]" {
 		t.Fatalf("unexpected header %+v", hdr)
+	}
+	if !hdr.ModTime.Equal(defaultModTime) || !hdr.AccessTime.IsZero() || !hdr.ChangeTime.IsZero() {
+		t.Fatalf("times not clamped: mtime %v atime %v ctime %v", hdr.ModTime, hdr.AccessTime, hdr.ChangeTime)
+	}
+	for _, k := range []string{"mtime", "atime", "ctime"} {
+		if _, ok := hdr.PAXRecords[k]; ok {
+			t.Fatalf("PAX record %s kept: %v", k, hdr.PAXRecords)
+		}
 	}
 	if b, _ := io.ReadAll(tr); string(b) != "ok" {
 		t.Fatalf("unexpected content %q", b)

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/containerd/containerd/v2/pkg/reference"
 	"github.com/linuxkit/linuxkit/src/cmd/linuxkit/docker"
@@ -208,6 +209,11 @@ func appendBuildStepOutput(iw *tar.Writer, r io.Reader, location string) error {
 			return fmt.Errorf("failed to read build step output for %s: %w", location, err)
 		}
 		hdr.Format = tar.FormatPAX
+		// reproducible builds: clamp times as for every other file linuxkit creates
+		hdr.ModTime, hdr.AccessTime, hdr.ChangeTime = defaultModTime, time.Time{}, time.Time{}
+		delete(hdr.PAXRecords, "mtime")
+		delete(hdr.PAXRecords, "atime")
+		delete(hdr.PAXRecords, "ctime")
 		if hdr.PAXRecords == nil {
 			hdr.PAXRecords = map[string]string{}
 		}
