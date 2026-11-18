@@ -1,0 +1,3 @@
+Welcome to LinuxKit!
+
+System services are supervised by s6. Use `s6 live status`, `s6-rc -a list`, `runc list`, `runc exec -t <name> sh`.

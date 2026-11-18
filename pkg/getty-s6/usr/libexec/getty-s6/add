@@ -1,0 +1,22 @@
+#!/bin/execlineb -S2
+# add tty speed: create /run/getty/<tty> running agetty, as rungetty.sh does
+ifelse { eltest -d /run/getty/${1} }
+{ echo "getty: already processed tty for ${1}, not starting twice" }
+ifelse -n { eltest -c /dev/${1} }
+{ echo "getty: cmdline has console=${1} but /dev/${1} is not a character device; not starting getty for ${1}" }
+foreground {
+  if -n { grep -q -w ${1} /etc/securetty }
+  echo "getty: cmdline has console=${1} but does not exist in /etc/securetty; will not be able to log in as root on this tty ${1}."
+}
+if { mkdir /run/getty/${1} }
+if {
+  redirfd -w 1 /run/getty/${1}/run
+  # case matches the whole value
+  case -- ${1} {
+    "(ttyS|ttyAMA|ttyUSB|ttyMFD).*" { printf "#!/bin/execlineb -P\n/sbin/agetty -L %s %s vt100\n" ${2} ${1} }
+    "tty." { printf "#!/bin/execlineb -P\n/sbin/agetty 38400 %s\n" ${1} }
+  }
+  printf "#!/bin/execlineb -P\n/sbin/agetty %s %s linux\n" ${2} ${1}
+}
+if { chmod 0755 /run/getty/${1}/run }
+echo "getty: starting getty for ${1}"

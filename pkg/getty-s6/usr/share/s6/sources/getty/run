@@ -1,0 +1,15 @@
+#!/bin/execlineb -P
+# One agetty per console= on the kernel command line, each supervised
+# by a nested s6-svscan so bringing getty down stops all of them.
+fdmove -c 2 1
+foreground { rm -rf /run/getty }
+if { mkdir -p /run/getty }
+foreground { if { eltest -f /etc/getty.shadow } cp /etc/getty.shadow /etc/shadow }
+if {
+  forbacktickx -E -C -d " \n" opt { cat /proc/cmdline }
+  case -N -- $opt {
+    "console=([^,]+),(.+)" { importas -u tty 1 importas -u speed 2 /usr/libexec/getty-s6/add $tty $speed }
+    "console=(.+)" { importas -u tty 1 /usr/libexec/getty-s6/add $tty 115200 }
+  }
+}
+s6-svscan /run/getty

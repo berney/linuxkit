@@ -1,0 +1,40 @@
+image: sshd-s6
+config:
+  pid: host
+  binds:
+    - /etc/resolv.conf:/etc/resolv.conf
+    - /run:/run
+    - /tmp:/tmp
+    - /etc:/hostroot/etc
+    - /usr/bin/ctr:/usr/bin/ctr
+    - /usr/bin/runc:/usr/bin/runc
+    - /containers:/containers
+    - /var/log:/var/log
+    - /var/lib/containerd:/var/lib/containerd
+    - /dev:/dev
+    - /sys:/sys
+    # s6-rc's live dir links to the compiled db by absolute path
+    - /etc/s6-rc:/etc/s6-rc:ro
+    # host s6 tools (static) and what `s6 live|process ...` execs
+    - /bin/s6:/bin/s6:ro
+    - /bin/s6-frontend:/bin/s6-frontend:ro
+    - /bin/s6-frontend-helper-echore:/bin/s6-frontend-helper-echore:ro
+    - /bin/s6-frontend-helper-kill:/bin/s6-frontend-helper-kill:ro
+    - /bin/s6-rc:/bin/s6-rc:ro
+    - /bin/s6-rc-db:/bin/s6-rc-db:ro
+    - /bin/s6-svc:/bin/s6-svc:ro
+    - /bin/s6-svlisten:/bin/s6-svlisten:ro
+    - /bin/s6-svstat:/bin/s6-svstat:ro
+    - /bin/background:/bin/background:ro
+    - /bin/envfile:/bin/envfile:ro
+    - /bin/fdclose:/bin/fdclose:ro
+    - /bin/fdmove:/bin/fdmove:ro
+    - /bin/if:/bin/if:ro
+    - /bin/pipeline:/bin/pipeline:ro
+    - /bin/piperw:/bin/piperw:ro
+    - /usr/bin/column:/usr/bin/column:ro
+  capabilities:
+    - all
+  devices:
+    - path: all
+      type: a

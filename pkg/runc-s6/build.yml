@@ -1,0 +1,2 @@
+image: runc-s6
+network: true
