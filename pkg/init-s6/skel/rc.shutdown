@@ -1,4 +1,5 @@
 #!/bin/execlineb -P
 # Stop every s6-rc service, then run the onshutdown containers in manifest order.
-foreground { s6-rc -v2 -bda change }
+# Bounded: s6-rc waits for the lock, held forever if the boot transition hangs.
+foreground { timeout 60 s6-rc -v2 -bda change }
 exec -a onshutdown /usr/bin/service

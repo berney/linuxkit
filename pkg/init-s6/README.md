@@ -28,7 +28,8 @@ into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
   (`/etc/s6-rc/compiled/current`). `mdevd` and `mdevd-coldplug` are in it;
   `lk-volumes` and so the onboot containers wait for coldplug.
 - `poweroff`/`reboot`/`halt` (not `-f`) ask PID 1 to shut down. `rc.shutdown`
-  stops every s6-rc service, then runs the onshutdown containers in order
+  stops every s6-rc service (giving up after 60 s, e.g. when a hung onboot
+  container keeps boot from finishing), then runs the onshutdown containers in order
   (`service` as `onshutdown`; their output is on the console only with
   `linuxkit.runc_console=1`, as with `linuxkit/init`). s6-linux-init then
   kills the remaining processes, unmounts and powers off.
