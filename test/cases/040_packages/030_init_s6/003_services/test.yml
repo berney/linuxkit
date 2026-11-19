@@ -2,11 +2,11 @@ kernel:
   image: linuxkit/kernel:6.18.60
   cmdline: "console=ttyS0 console=ttyAMA0"
 init:
-  - linuxkit/init-s6:5b400e14aa13bb34d96fafce370982b58559b1f0
+  - linuxkit/init-s6:b2925a20b177aa17102589625a1d9ff130cf6b1a
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
   # init: image layered after init-s6: must leave s6-linux-init as /sbin/init
-  - linuxkit/getty-s6:b7a504d11d68ff92a0fdf03d3ebb3dfc5c0e910f
+  - linuxkit/getty-s6:24908a6dde72d522d8cee6f2536ce2d71b9a95fb
 services:
   # a service run by s6 that declares a dependency on containerd
   - name: waiter

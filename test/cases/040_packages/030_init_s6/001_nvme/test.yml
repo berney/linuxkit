@@ -2,7 +2,7 @@ kernel:
   image: linuxkit/kernel:6.18.60
   cmdline: "console=ttyS0 console=ttyAMA0"
 init:
-  - linuxkit/init-s6:5b400e14aa13bb34d96fafce370982b58559b1f0
+  - linuxkit/init-s6:b2925a20b177aa17102589625a1d9ff130cf6b1a
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
 onboot:
   - name: test
