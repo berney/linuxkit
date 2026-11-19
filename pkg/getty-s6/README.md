@@ -19,7 +19,9 @@ login, no autologin) on every `console=<tty>[,<speed>]` of the kernel command li
   `agetty -L <speed> <tty> vt100` for `ttyS*`, `ttyAMA*`, `ttyUSB*` and `ttyMFD*`,
   `agetty 38400 <tty>` for `tty<N>`, else `agetty <speed> <tty> linux`.
 - `getty-setup`: a oneshot in the `default` bundle that depends on `getty`. Up:
-  bind-mounts `/etc/getty.shadow` (if any) on `/etc/shadow` (`/` is read-only), then
+  copies `/etc/getty.shadow` (if any) to `/run/getty/shadow` (mode 0600, last line
+  newline-terminated, as musl requires) and bind-mounts that on `/etc/shadow` (`/` is
+  read-only; a re-run does not bind twice), then
   `s6-instance-create -t 10000 /run/service/getty <tty>` for each `console=`, skipping
   duplicates and ttys whose `/dev/<tty>` is not a character device, and warning when
   the tty is not in `/etc/securetty`. `s6-instance-create` waits for the instance's

@@ -2,7 +2,7 @@
 # squashed into one layer so no lower layer still carries the init scripts.
 FROM linuxkit/getty:a86d74c8f89be8956330c3b115b0b1f2e09ef6e0 AS upstream
 # for s6-instance-maker (static); its output only depends on the s6 version
-FROM linuxkit/init-s6:b2925a20b177aa17102589625a1d9ff130cf6b1a AS s6
+FROM linuxkit/init-s6:40b748e9aa5591a291cc23b7d946d206b838d1a0 AS s6
 
 FROM linuxkit/alpine:7f3944798557de5518a56e3437d7ed982701f224 AS stage
 COPY --from=upstream / /rootfs/
