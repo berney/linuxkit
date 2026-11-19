@@ -18,7 +18,9 @@ case -N -- $opt {
       if -n { grep -q -w $tty /etc/securetty }
       echo "getty: cmdline has console=${tty} but does not exist in /etc/securetty; will not be able to log in as root on this tty ${tty}."
     }
-    if { s6-instance-create /run/service/getty $tty }
+    # waits for the instance's supervisor (not agetty); bounded so boot cannot hang here.
+    # On timeout it fails with a message and forbacktickx still exits 0.
+    if { s6-instance-create -t 10000 /run/service/getty $tty }
     echo "getty: starting getty for ${tty}"
   }
 }
