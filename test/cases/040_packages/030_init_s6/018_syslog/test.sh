@@ -1,5 +1,5 @@
 #!/bin/sh
-# SUMMARY: init-s6: syslog(3) messages (login on the console, logger in a container) land in /var/log/auth and /var/log/syslog
+# SUMMARY: init-s6: syslog(3) messages (login on the console, logger in a container) land in /var/log/syslog/auth and /var/log/syslog/messages
 # LABELS:
 # REPEAT:
 

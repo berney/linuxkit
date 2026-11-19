@@ -1,7 +1,8 @@
 #!/usr/bin/env expect
 # Logs in as root on the serial console, once with a wrong password and once with the right
-# one. busybox login's syslog(3) records of both must be in /var/log/auth, and no longer on
-# the console: musl writes them there (LOG_CONS) only when nothing listens on /dev/log.
+# one. busybox login's syslog(3) records of both must be in /var/log/syslog/auth (not in
+# messages), and no longer on the console: musl writes them there (LOG_CONS) only when
+# nothing listens on /dev/log.
 spawn linuxkit run init-s6-syslog
 set pid [exp_pid]
 set prompt ":~# "
@@ -44,8 +45,8 @@ proc check {cmd key want} {
     expect $prompt
 }
 
-# check.sh reports once syslogd is ready, its logger line is in /var/log/syslog and an
-# agetty is up
+# check.sh reports once syslogd is ready, its logger lines are routed to /var/log/syslog/auth
+# and /var/log/syslog/messages and an agetty is up
 set timeout 300
 expect {
     "syslog check FAILED" { fail "check.sh" }
@@ -68,15 +69,15 @@ expect {
 puts "\nSUCCESS login"
 
 # counts only: the log lines themselves would match the LOG_CONS pattern
-check "echo BAD=\$(grep -c \"auth.warn: .*login.\[0-9\]*.: invalid password for 'root' on 'ttyS0'\" /var/log/auth/current)" BAD 1
-check "echo GOOD=\$(grep -c \"auth.info: .*login.\[0-9\]*.: root login on 'ttyS0'\" /var/log/auth/current)" GOOD 1
-check "echo SYSLOG=\$(grep -c 'user.notice: .*TEST-SYSLOG' /var/log/syslog/current)" SYSLOG 1
+check "echo BAD=\$(grep -c \"auth.warn: .*login.\[0-9\]*.: invalid password for 'root' on 'ttyS0'\" /var/log/syslog/auth/current)" BAD 1
+check "echo GOOD=\$(grep -c \"auth.info: .*login.\[0-9\]*.: root login on 'ttyS0'\" /var/log/syslog/auth/current)" GOOD 1
+check "echo LOGIN=\$(grep -c 'login.\[0-9\]*.: ' /var/log/syslog/messages/current)" LOGIN 0
 puts "\nSUCCESS no LOG_CONS lines"
 
 # show what was logged
 expect_before
-set step "show /var/log/auth"
-send "cat /var/log/auth/current\n"
+set step "show /var/log/syslog/auth"
+send "cat /var/log/syslog/auth/current\n"
 expect $prompt
 
 set step poweroff
