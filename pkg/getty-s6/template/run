@@ -1,0 +1,22 @@
+#!/bin/execlineb -S1
+# Instance of the getty instanced service: $1 is the tty, as in console=$1[,speed].
+# The speed is the one of the first console=$1 on the kernel command line, default 115200.
+backtick -E speed {
+  pipeline {
+    foreground {
+      forbacktickx -E -C -d " \n" opt { cat /proc/cmdline }
+      case -N -- $opt {
+        "console=${1},(.+)" { importas -u s 1 echo $s }
+        "console=${1}" { echo 115200 }
+      }
+    }
+    echo 115200
+  }
+  head -n 1
+}
+# case matches the whole value
+case -- ${1} {
+  "(ttyS|ttyAMA|ttyUSB|ttyMFD).*" { /sbin/agetty -L $speed ${1} vt100 }
+  "tty." { /sbin/agetty 38400 ${1} }
+}
+/sbin/agetty $speed ${1} linux

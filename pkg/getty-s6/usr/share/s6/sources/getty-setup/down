@@ -1,0 +1,1 @@
+forbacktickx -E i { s6-instance-list /run/service/getty } s6-instance-delete /run/service/getty $i

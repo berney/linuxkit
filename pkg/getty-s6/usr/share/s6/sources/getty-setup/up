@@ -1,0 +1,24 @@
+fdmove -c 2 1
+# / is read-only: bind the password file over /etc/shadow instead of copying it
+foreground {
+  if { eltest -f /etc/getty.shadow }
+  if -n { mount --bind /etc/getty.shadow /etc/shadow }
+  echo "getty: error: cannot bind /etc/getty.shadow on /etc/shadow"
+}
+# one instance of the getty longrun per console=<tty>[,speed]
+forbacktickx -E -C -d " \n" opt { cat /proc/cmdline }
+case -N -- $opt {
+  "console=([^,]+).*" {
+    importas -u tty 1
+    ifelse { pipeline { s6-instance-list /run/service/getty } grep -qx $tty }
+    { echo "getty: already processed tty for ${tty}, not starting twice" }
+    ifelse -n { eltest -c /dev/${tty} }
+    { echo "getty: cmdline has console=${tty} but /dev/${tty} is not a character device; not starting getty for ${tty}" }
+    foreground {
+      if -n { grep -q -w $tty /etc/securetty }
+      echo "getty: cmdline has console=${tty} but does not exist in /etc/securetty; will not be able to log in as root on this tty ${tty}."
+    }
+    if { s6-instance-create /run/service/getty $tty }
+    echo "getty: starting getty for ${tty}"
+  }
+}
