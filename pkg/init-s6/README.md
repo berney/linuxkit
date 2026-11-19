@@ -67,7 +67,7 @@ starts anything, so every logger below can write there.
 | onboot / onshutdown container `<NNN-name>` | `/var/log/onboot/<NNN-name>`, `/var/log/onshutdown/<NNN-name>` | `<NNN-name>: <line>` |
 | service container `<name>` | `/var/log/<name>` (longrun `lk-svc-<name>-log`) | no |
 | `getty` of `linuxkit/getty-s6`: instance supervisors and agettys | `/var/log/getty` (longrun `getty-log`) | no |
-| programs that log through `syslog(3)` (`/dev/log`), such as `login` and `agetty` | `/var/log/auth` (`auth`, `authpriv`), `/var/log/syslog` (the rest), longrun `syslogd-log` | no |
+| programs that log through `syslog(3)` (`/dev/log`), such as `login` and `agetty` | `/var/log/syslog/auth` (`auth`, `authpriv`), `/var/log/syslog/messages` (the rest), longrun `syslogd-log` | no |
 | anything else (s6-rc itself, s6-supervise warnings, other packages' oneshots) | catch-all `/run/uncaught-logs` | yes |
 
 The loggers of this package and of the generator run `mkdir -p <dir>`, then
@@ -123,20 +123,27 @@ listener, musl drops those messages, or with `LOG_CONS` only writes them to
   'ttyS0'` (the timestamp and `tag[pid]` are the client's). Messages are cut at
   1024 bytes; embedded newlines become `~`. Its own errors go to the catch-all.
 - `syslogd-log` (its consumer) runs `s6-log -b -- - +^auth[.] +^authpriv[.] T
-  s1000000 n10 /var/log/auth f T s1000000 n10 /var/log/syslog`: the `auth` and
-  `authpriv` facilities to `/var/log/auth`, everything else to `/var/log/syslog`.
+  s1000000 n10 /var/log/syslog/auth f T s1000000 n10 /var/log/syslog/messages`:
+  the `auth` and `authpriv` facilities to `/var/log/syslog/auth`, everything
+  else to `/var/log/syslog/messages`.
 
 Neither depends on anything but `/dev` and `/var/log`, which `rc.setup` sets
 up, so both start in the first wave of `s6 system boot`, with `mdevd`. A
-message sent before `/dev/log` is bound is lost (or goes to the console with
-`LOG_CONS`). Kernel messages are not read.
+message sent before `/dev/log` is bound, or while `syslogd` is down, is lost
+(or goes to the console with `LOG_CONS`). Kernel messages are not read.
+
+musl's `syslog()` sends on a connected datagram socket and blocks while
+`syslogd`'s receive queue is full. If `syslogd-log` cannot run or write (for
+example `/var/log` full), `s6-log -b` stops reading, `s6-socklog` then stops
+reading `/dev/log`, and every program calling `syslog()`, `login` included,
+hangs until the logger catches up.
 
 Programs in the root filesystem, such as `getty-s6`'s `login`, reach
 `/dev/log` directly; a container only if it binds `/dev` (as `sshd-s6` does).
 Bind `/dev`, not `/dev/log`: a restarted `syslogd` binds a new socket, and a
-bind of the old one stays stale. A service container named `auth` or `syslog`
-would share its log directory with `syslogd-log`; one of the two `s6-log`s then
-cannot lock it and fails.
+bind of the old one stays stale. A service container named `syslog` would log
+to `/var/log/syslog` itself, so its `current` and archives would share that
+directory with the `auth` and `messages` logdirs.
 
 ## The `service` and `rc.init` fork
 
