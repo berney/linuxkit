@@ -1,13 +1,14 @@
 fdmove -c 2 1
 # / is read-only: bind a root-only copy of the password file over /etc/shadow.
 # awk 1 ends the last line with a newline: musl getspnam_r rejects an entry without one.
-# A re-run refreshes the copy in place and does not stack a second bind.
+# A re-run rewrites the copy in place (same inode); if /etc/shadow is already that inode it
+# is not bound again, otherwise (not bound yet, or another mount there) ours goes on top.
 foreground {
   if { eltest -f /etc/getty.shadow }
   if -n {
     if { mkdir -p -m 0700 /run/getty }
     if { umask 077 redirfd -w 1 /run/getty/shadow awk 1 /etc/getty.shadow }
-    if -n -t { awk "$5 == \"/etc/shadow\" { m = 1 } END { exit !m }" /proc/self/mountinfo }
+    if -n -t { eltest /etc/shadow -ef /run/getty/shadow }
     mount --bind /run/getty/shadow /etc/shadow
   }
   echo "getty: error: cannot bind /etc/getty.shadow on /etc/shadow"
