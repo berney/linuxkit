@@ -1,11 +1,12 @@
 #!/bin/sh
 # Runs as a service: once getty-setup is up, the host /etc/shadow must be /etc/getty.shadow
-# and getty must have one instance per console= whose /dev/<tty> is a character device.
+# with its last line newline-terminated, and getty must have one instance per console=
+# whose /dev/<tty> is a character device. On success the VM stays up for login.py.
 exec >/dev/console 2>&1
 
 finish() {
-	printf "init-s6 getty shadow test suite %s\n" "$1"
-	s6-linux-init-hpr -p
+	printf "init-s6 getty shadow check %s\n" "$1"
+	[ "$1" = PASSED ] || s6-linux-init-hpr -p
 	exec sleep 600
 }
 
@@ -17,7 +18,8 @@ until s6-rc -a list 2>/dev/null | grep -qx getty-setup && pidof agetty >/dev/nul
 	sleep 1
 done
 cat /hostroot/etc/shadow
-cmp /hostroot/etc/getty.shadow /hostroot/etc/shadow || finish FAILED
+# getty.shadow has no trailing newline (test.yml); /etc/shadow is it plus one
+printf '%s\n' "$(cat /hostroot/etc/getty.shadow)" | cmp - /hostroot/etc/shadow || finish FAILED
 grep -q '^root:\$6\$6tPd2uhHrecCEKug\$' /hostroot/etc/shadow || finish FAILED
 got="$(s6-instance-list /run/service/getty)"
 echo "getty instances:" ${got}

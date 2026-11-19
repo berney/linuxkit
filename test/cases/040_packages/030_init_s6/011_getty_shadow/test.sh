@@ -1,5 +1,5 @@
 #!/bin/sh
-# SUMMARY: init-s6: etc/getty.shadow becomes /etc/shadow (read-only root)
+# SUMMARY: init-s6: etc/getty.shadow becomes /etc/shadow (read-only root); root logs in on the console
 # LABELS:
 # REPEAT:
 
@@ -16,10 +16,9 @@ clean_up() {
 }
 trap clean_up EXIT
 
+python3 -c "import pexpect" || { echo "needs python3 with pexpect"; exit 1; }
 linuxkit build --format kernel+initrd --name "${NAME}" test.yml
-# returns once check has powered the VM off
-RESULT="$(linuxkitrun ${NAME})"
-echo "${RESULT}"
-echo "${RESULT}" | grep -q "suite PASSED"
+# drives the serial console (echoed to stdout) and exits non-zero unless every login step passed
+python3 ./login.py ${NAME}
 
 exit 0
