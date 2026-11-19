@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs as a service: once getty-setup is up, the host /etc/shadow must be /etc/getty.shadow
 # with its last line newline-terminated, and getty must have one instance per console=
-# whose /dev/<tty> is a character device. On success the VM stays up for login.py.
+# whose /dev/<tty> is a character device. On success the VM stays up for test.exp.
 exec >/dev/console 2>&1
 
 finish() {

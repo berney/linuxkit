@@ -1,0 +1,80 @@
+#!/usr/bin/env expect
+# Logs in as root on the serial console: a wrong password must be rejected, the right one
+# accepted although getty.shadow has no trailing newline. Then checks the /run/getty/shadow
+# copy and that re-running getty-setup, also with a newline-terminated getty.shadow, keeps
+# a single bind on /etc/shadow.
+spawn linuxkit run init-s6-getty-shadow
+set pid [exp_pid]
+set prompt ":~# "
+set step boot
+
+proc fail {why} {
+    global pid step
+    puts "\nFAILED $step: $why"
+    catch {exec kill -9 $pid}
+    exit 1
+}
+expect_after {
+    timeout { fail timeout }
+    eof { fail eof }
+}
+
+proc login {password} {
+    global step
+    set step "login with $password"
+    expect "ogin: "
+    send "root\n"
+    expect "assword: "
+    # login flushes input typed ahead of its prompt
+    sleep 1.5
+    send "$password\n"
+}
+
+# check <command> <key> <want>: the command prints <key>=<digits and colons>; that must be <want>
+proc check {cmd key want} {
+    global prompt step
+    set step $key
+    send "$cmd\n"
+    expect {
+        "cannot bind" { fail "getty-setup could not bind" }
+        -re "$key=(\[0-9:\]+)\r" { set got $expect_out(1,string) }
+    }
+    if {$got ne $want} { fail "got $got, want $want" }
+    expect $prompt
+}
+
+# check.sh reports once getty-setup and an agetty are up
+set timeout 300
+expect {
+    "shadow check FAILED" { fail "check.sh" }
+    "shadow check PASSED"
+}
+set timeout 60
+sleep 2
+send "\n"
+
+login wrong
+expect {
+    $prompt { fail "wrong password accepted" }
+    "Login incorrect"
+}
+login abcdefgh
+expect {
+    "Login incorrect" { fail "right password rejected" }
+    $prompt
+}
+puts "\nSUCCESS login"
+
+check "stat -c 'MODE=%a:%u' /run/getty/shadow" MODE 600:0
+check "execlineb -P /usr/share/s6/sources/getty-setup/up; echo RERUN=\$?" RERUN 0
+# a getty.shadow that already ends in a newline is copied as is
+check "printf '%s\\n' \"\$(cat /etc/getty.shadow)\" >/tmp/gs && mount --bind /tmp/gs /etc/getty.shadow && execlineb -P /usr/share/s6/sources/getty-setup/up && cmp /tmp/gs /etc/shadow; echo NL=\$?" NL 0
+check "echo BINDS=\$(grep -c ' /etc/shadow ' /proc/self/mountinfo)" BINDS 1
+
+set step poweroff
+send "poweroff\n"
+expect eof
+set waitval [wait -i $spawn_id]
+set exval [lindex $waitval 3]
+if {$exval == 0} { puts "SUCCESS getty shadow" }
+exit $exval

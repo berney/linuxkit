@@ -16,9 +16,8 @@ clean_up() {
 }
 trap clean_up EXIT
 
-python3 -c "import pexpect" || { echo "needs python3 with pexpect"; exit 1; }
 linuxkit build --format kernel+initrd --name "${NAME}" test.yml
-# drives the serial console (echoed to stdout) and exits non-zero unless every login step passed
-python3 ./login.py ${NAME}
+# drives the serial console and exits non-zero unless every login step passed
+./test.exp
 
 exit 0
