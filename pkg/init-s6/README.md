@@ -53,7 +53,24 @@ into `/etc/s6-linux-init/current`; `skel/` holds the execline stage scripts.
   `nvme-Amazon_Elastic_Block_Store_vol<id>` (`-part<N>` for partitions), on
   hot-attach too.
 
-## Onboot and onshutdown logs
+## Logs
+
+`rc.setup` mounts `/var` (a tmpfs, with `/var/log`) before `s6 system boot`
+starts anything, so every logger below can write there.
+
+| Component | Log directory | Console |
+|---|---|---|
+| `mdevd` and what it runs for `/etc/mdev.conf` rules (`modprobe`, `/lib/mdev/nvme-ebs`), which inherit its stdout and stderr | `/var/log/mdevd` (longrun `mdevd-log`) | no |
+| `mdevd-coldplug` | `/var/log/mdevd-coldplug` | `mdevd-coldplug: <line>` |
+| `lk-volumes` (`service` as `volumes`) | `/var/log/volumes` | `volumes: <line>` |
+| onboot / onshutdown container `<NNN-name>` | `/var/log/onboot/<NNN-name>`, `/var/log/onshutdown/<NNN-name>` | `<NNN-name>: <line>` |
+| service container `<name>` | `/var/log/<name>` (longrun `lk-svc-<name>-log`) | no |
+| anything else (s6-rc itself, s6-supervise warnings, other packages' oneshots) | catch-all `/run/uncaught-logs` | yes |
+
+All use `s6-log -b -- T s1000000 n10 <dir>`: ISO 8601 timestamps in `current`,
+10 archived files of up to 1 MB.
+
+### Onboot and onshutdown
 
 Each `lk-onboot-<NNN-name>` and `lk-onshutdown-<NNN-name>` oneshot pipes the
 stdout and stderr of `service oneshot` (the container's output and its own
@@ -69,6 +86,10 @@ into `service oneshot` with `s6-log` as its child (`pipeline -w`), so the step
 ends when the container does; a process the container leaves behind holding
 its stdout keeps only that `s6-log` alive, and the next step may start before
 `s6-log` has written the last lines.
+
+`mdevd-coldplug` and `lk-volumes` work the same way, with their own
+directory and prefix; `mdevd-coldplug` keeps its exit code, so a failed
+coldplug still fails the transition before `lk-volumes`.
 
 ## The `service` and `rc.init` fork
 

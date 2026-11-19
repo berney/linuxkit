@@ -66,7 +66,7 @@ func Generate(root, out string) ([]string, error) {
 	}
 	// volumes exits 1 when there are none (/containers/volumes absent); like a failed
 	// onboot step, that must not block boot
-	w.oneshot("lk-volumes", "foreground { exec -a volumes /usr/bin/service } exit 0", volDeps)
+	w.oneshot("lk-volumes", loggedUp("/var/log/volumes", "volumes", "exec -a volumes /usr/bin/service"), volDeps)
 	prev, onbootNames := "lk-volumes", []string{}
 	for _, b := range onboot {
 		n := "lk-onboot-" + b
@@ -235,13 +235,17 @@ func (w *writer) bundle(name string, contents []string) {
 	}
 }
 
-// oneshotUp runs a container with its output in an s6-log of its own: the log file gets ISO
-// timestamps, the copy on stdout (to the s6-rc caller, so the console) a "<b>: " prefix.
-// exit 0: a failed or crashed container must not stop the chain or fail boot.
-// pipeline -w execs into service with s6-log as the child, so the step ends when service does,
-// even if a container left a process holding its stdout (s6-log then lives on with it).
+// oneshotUp runs a container with its output in an s6-log of its own.
 func oneshotUp(kind, b string) string {
-	dir := "/var/log/" + kind + "/" + b
-	return "foreground { if { mkdir -p " + dir + " } pipeline -w { s6-log -b -- T s1000000 n10 " + dir + " p" + b +
-		": 1 } fdmove -c 2 1 /usr/bin/service oneshot /containers/" + kind + "/" + b + " } exit 0"
+	return loggedUp("/var/log/"+kind+"/"+b, b, "/usr/bin/service oneshot /containers/"+kind+"/"+b)
+}
+
+// loggedUp is a oneshot up running cmd with its stdout and stderr in an s6-log of its own: the
+// log file in dir gets ISO timestamps, the copy on stdout (to the s6-rc caller, so the console)
+// a "<prefix>: " prefix. exit 0: a failed or crashed step must not stop the chain or fail boot.
+// pipeline -w execs into cmd with s6-log as the child, so the step ends when cmd does,
+// even if a container left a process holding its stdout (s6-log then lives on with it).
+func loggedUp(dir, prefix, cmd string) string {
+	return "foreground { if { mkdir -p " + dir + " } pipeline -w { s6-log -b -- T s1000000 n10 " + dir + " p" + prefix +
+		": 1 } fdmove -c 2 1 " + cmd + " } exit 0"
 }
