@@ -1,0 +1,7 @@
+#!/bin/execlineb -P
+# /dev/log (unix datagram, mode 0777), bound before dropping to uid/gid 65534 (nobody) and no
+# supplementary groups, by number: a later layer may replace /etc/passwd (getty-s6's only has
+# root). Ready (-d) once bound. Lines are "<facility>.<priority>: <message>" on stdout, for
+# syslogd-log. Its own errors stay on stderr: the catch-all, on the console. -t: at most 3 s
+# to flush on SIGTERM.
+s6-socklog -d 3 -u 65534 -g 65534 -G "" -t 3000

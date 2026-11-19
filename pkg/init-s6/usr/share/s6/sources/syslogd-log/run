@@ -1,0 +1,6 @@
+#!/bin/execlineb -P
+# auth and authpriv (login, su, ...) to /var/log/auth, everything else to /var/log/syslog
+if { mkdir -p /var/log/auth /var/log/syslog }
+s6-log -b --
+  - +^auth[.] +^authpriv[.] T s1000000 n10 /var/log/auth
+  f T s1000000 n10 /var/log/syslog
