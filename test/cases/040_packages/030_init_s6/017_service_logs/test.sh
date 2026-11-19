@@ -21,5 +21,7 @@ linuxkit build --format kernel+initrd --name "${NAME}" test.yml
 RESULT="$(linuxkitrun ${NAME})"
 echo "${RESULT}"
 echo "${RESULT}" | grep -q "suite PASSED"
+# lk-volumes' own output, prefixed on the console
+echo "${RESULT}" | grep -q "^volumes: .*Volume vola is read-write" || { echo "no volumes: line on the console"; exit 1; }
 
 exit 0

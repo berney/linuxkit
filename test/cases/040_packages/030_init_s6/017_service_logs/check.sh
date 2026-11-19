@@ -27,6 +27,15 @@ waitfor 's6-rc -a list 2>/dev/null | grep -qx getty-setup' || failed "getty-setu
 for d in mdevd getty mdevd-coldplug volumes; do
 	[ -f /var/log/"$d"/current ] || failed "no /var/log/$d/current"
 done
+grep -q 'Volume vola is read-write' /var/log/volumes/current || failed "vola not in /var/log/volumes/current"
+# mdevd-coldplug is silent and long done: run its up script again, with a stand-in
+# mdevd-coldplug that writes to stderr and exits 3
+out="$(PATH=/lk017:${PATH} execlineb -P /coldplug-up)"
+rc=$?
+[ "$rc" = 3 ] || failed "coldplug up exited $rc, not 3"
+[ "$out" = "mdevd-coldplug: COLDPLUG-MARK" ] || failed "coldplug up console output: $out"
+waitfor 'grep -q COLDPLUG-MARK /var/log/mdevd-coldplug/current' || failed "COLDPLUG-MARK not in /var/log/mdevd-coldplug/current"
+echo "coldplug up: exit 3, console \"$out\""
 # <svc> pipes stdout and stderr into <svc>-log, whose s6-log writes /var/log/<svc>;
 # whatever <svc> runs (mdevd: modprobe, nvme-ebs; getty: supervisors, agettys) inherits them
 for s in mdevd getty; do

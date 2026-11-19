@@ -2,7 +2,7 @@ kernel:
   image: linuxkit/kernel:6.18.60
   cmdline: "console=ttyS0 console=ttyAMA0"
 init:
-  - linuxkit/init-s6:b2925a20b177aa17102589625a1d9ff130cf6b1a
+  - linuxkit/init-s6:40b748e9aa5591a291cc23b7d946d206b838d1a0
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
 onboot:
   - name: metadata

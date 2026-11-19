@@ -245,7 +245,8 @@ func oneshotUp(kind, b string) string {
 // a "<prefix>: " prefix. exit 0: a failed or crashed step must not stop the chain or fail boot.
 // pipeline -w execs into cmd with s6-log as the child, so the step ends when cmd does,
 // even if a container left a process holding its stdout (s6-log then lives on with it).
+// A log dir that cannot be created only loses the output: cmd still runs.
 func loggedUp(dir, prefix, cmd string) string {
-	return "foreground { if { mkdir -p " + dir + " } pipeline -w { s6-log -b -- T s1000000 n10 " + dir + " p" + prefix +
+	return "foreground { foreground { mkdir -p " + dir + " } pipeline -w { s6-log -b -- T s1000000 n10 " + dir + " p" + prefix +
 		": 1 } fdmove -c 2 1 " + cmd + " } exit 0"
 }

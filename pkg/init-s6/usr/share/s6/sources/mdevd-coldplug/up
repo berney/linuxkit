@@ -1,4 +1,6 @@
-if { mkdir -p /var/log/mdevd-coldplug }
+# a log dir that cannot be created only loses the output: coldplug still runs, and its
+# exit code (not s6-log's) is this oneshot's
+foreground { mkdir -p /var/log/mdevd-coldplug }
 pipeline -w { s6-log -b -- T s1000000 n10 /var/log/mdevd-coldplug pmdevd-coldplug: 1 }
 fdmove -c 2 1
 mdevd-coldplug -O 4

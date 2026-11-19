@@ -72,7 +72,7 @@ func TestGenerateOnbootChain(t *testing.T) {
 	if got := list(t, filepath.Join(out, "lk-onboot-001-dhcpcd/dependencies.d")); !reflect.DeepEqual(got, []string{"lk-onboot-000-sysctl"}) {
 		t.Errorf("001 deps = %v", got)
 	}
-	if got, want := read(t, filepath.Join(out, "lk-onboot-000-sysctl/up")), "foreground { if { mkdir -p /var/log/onboot/000-sysctl } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/onboot/000-sysctl p000-sysctl: 1 } fdmove -c 2 1 /usr/bin/service oneshot /containers/onboot/000-sysctl } exit 0\n"; got != want {
+	if got, want := read(t, filepath.Join(out, "lk-onboot-000-sysctl/up")), "foreground { foreground { mkdir -p /var/log/onboot/000-sysctl } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/onboot/000-sysctl p000-sysctl: 1 } fdmove -c 2 1 /usr/bin/service oneshot /containers/onboot/000-sysctl } exit 0\n"; got != want {
 		t.Errorf("up = %q, want %q", got, want)
 	}
 	if got := read(t, filepath.Join(out, "lk-onboot-000-sysctl/type")); got != "oneshot\n" {
@@ -81,7 +81,7 @@ func TestGenerateOnbootChain(t *testing.T) {
 	if got := list(t, filepath.Join(out, "lk-onboot/contents.d")); !reflect.DeepEqual(got, []string{"lk-onboot-000-sysctl", "lk-onboot-001-dhcpcd"}) {
 		t.Errorf("lk-onboot contents = %v", got)
 	}
-	if got, want := read(t, filepath.Join(out, "lk-volumes/up")), "foreground { if { mkdir -p /var/log/volumes } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/volumes pvolumes: 1 } fdmove -c 2 1 exec -a volumes /usr/bin/service } exit 0\n"; got != want {
+	if got, want := read(t, filepath.Join(out, "lk-volumes/up")), "foreground { foreground { mkdir -p /var/log/volumes } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/volumes pvolumes: 1 } fdmove -c 2 1 exec -a volumes /usr/bin/service } exit 0\n"; got != want {
 		t.Errorf("lk-volumes up = %q, want %q", got, want)
 	}
 }
@@ -219,7 +219,7 @@ func TestGenerateOnshutdownChain(t *testing.T) {
 			t.Errorf("%s deps = %v", c[0], got)
 		}
 	}
-	if got, want := read(t, filepath.Join(out, "lk-onshutdown-001-b/up")), "foreground { if { mkdir -p /var/log/onshutdown/001-b } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/onshutdown/001-b p001-b: 1 } fdmove -c 2 1 /usr/bin/service oneshot /containers/onshutdown/001-b } exit 0\n"; got != want {
+	if got, want := read(t, filepath.Join(out, "lk-onshutdown-001-b/up")), "foreground { foreground { mkdir -p /var/log/onshutdown/001-b } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/onshutdown/001-b p001-b: 1 } fdmove -c 2 1 /usr/bin/service oneshot /containers/onshutdown/001-b } exit 0\n"; got != want {
 		t.Errorf("up = %q, want %q", got, want)
 	}
 	for _, n := range list(t, filepath.Join(out, "default/contents.d")) {
