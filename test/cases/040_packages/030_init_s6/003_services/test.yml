@@ -6,7 +6,7 @@ init:
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
   # init: image layered after init-s6: must leave s6-linux-init as /sbin/init
-  - linuxkit/getty-s6:6d70f95e18b3bf22c91ccc8f320d1b30d5762fe2
+  - linuxkit/getty-s6:b7a504d11d68ff92a0fdf03d3ebb3dfc5c0e910f
 services:
   # a service run by s6 that declares a dependency on containerd
   - name: waiter

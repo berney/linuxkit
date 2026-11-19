@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs as a service: once getty is up, the host /etc/shadow must be /etc/getty.shadow.
+# Runs as a service: once getty-setup is up, the host /etc/shadow must be /etc/getty.shadow
+# and getty must have one instance per console= whose /dev/<tty> is a character device.
 exec >/dev/console 2>&1
 
 finish() {
@@ -9,12 +10,20 @@ finish() {
 }
 
 i=0
-until pidof agetty >/dev/null; do
+# s6-rc fails while the boot transition holds its lock
+until s6-rc -a list 2>/dev/null | grep -qx getty-setup && pidof agetty >/dev/null; do
 	i=$((i + 1))
-	[ "$i" -lt 30 ] || { echo "agetty not running"; finish FAILED; }
+	[ "$i" -lt 30 ] || { echo "getty-setup or agetty not running"; finish FAILED; }
 	sleep 1
 done
 cat /hostroot/etc/shadow
 cmp /hostroot/etc/getty.shadow /hostroot/etc/shadow || finish FAILED
 grep -q '^root:\$6\$6tPd2uhHrecCEKug\$' /hostroot/etc/shadow || finish FAILED
+got="$(s6-instance-list /run/service/getty)"
+echo "getty instances:" ${got}
+for t in ttyS0 ttyAMA0; do
+	if [ -c /dev/$t ]; then want=0; else want=1; fi
+	echo "${got}" | grep -qx $t
+	[ $? = ${want} ] || { echo "$t: instance expected iff /dev/$t is a character device"; finish FAILED; }
+done
 finish PASSED

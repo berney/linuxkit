@@ -1,0 +1,22 @@
+kernel:
+  image: linuxkit/kernel:6.18.60
+  # ttyS0 last: it is /dev/console, where linuxkitrun reads the result
+  cmdline: "console=tty0 console=ttyS0"
+init:
+  - linuxkit/init-s6:5b400e14aa13bb34d96fafce370982b58559b1f0
+  - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
+  - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
+  - linuxkit/getty-s6:b7a504d11d68ff92a0fdf03d3ebb3dfc5c0e910f
+services:
+  # sshd-s6 brings pid: host and the binds for /run, /dev and the s6 tools (and needs containerd-s6)
+  - name: check
+    image: linuxkit/sshd-s6:7240ccadd1507c56e0f25d520637a90f26da13a8
+    binds.add:
+      - /check.sh:/check.sh:ro
+      - /bin/s6-instance-list:/bin/s6-instance-list:ro
+      - /bin/s6-instance-status:/bin/s6-instance-status:ro
+      - /bin/s6-instance-control:/bin/s6-instance-control:ro
+    command: ["sh", "/check.sh"]
+files:
+  - path: check.sh
+    source: ./check.sh
