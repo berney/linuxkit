@@ -192,6 +192,65 @@ An uncommitted change under `pkg/init` does not (no `-dirty` suffix), yet the
 build context uses the working tree, so commit `pkg/init` changes before
 building `init-s6`.
 
+## Goss health and acceptance
+
+`pkg/goss` compiles Goss v0.4.10 for amd64 and arm64 with `CGO_ENABLED=0`.
+The Dockerfile downloads upstream commit `3ff92c1224f06c3ee08a17bd58f03948d798b392`, checks its archive SHA256, verifies Go modules, and rejects ELF interpreters and shared-library dependencies with `readelf`.
+The [upstream tag](https://api.github.com/repos/goss-org/goss/git/tags/a8fbcf1c2a27488283dc95c9d3aea311c3b5ec6f) resolves to that commit.
+The tag is unsigned; GitHub reports the [commit signature](https://api.github.com/repos/goss-org/goss/git/commits/3ff92c1224f06c3ee08a17bd58f03948d798b392) as verified.
+The recorded checksum protects the build input; it is not an independent upstream signature on the archive.
+
+The scratch package provides `/usr/bin/goss` and its license, with no libc.
+Use it as a standalone CLI, for example `goss --gossfile checks.yaml validate`.
+The scratch image has no shell; command-based suites need the host's `/bin/sh` and the tools they invoke.
+The optional `pkg/goss-s6` overlay adds a native host longrun; include it in the manifest's `init:` list, as in [goss.yml](../../examples/goss.yml).
+Do not install the host checks as a service container: PID, mount and network namespaces must be the host's real namespaces.
+
+The longrun serves `http://127.0.0.1:8080/healthz`, with a positive five-second cache and two concurrent checks.
+Upstream Goss also exposes `/metrics` on that loopback listener.
+Neither endpoint has authentication or TLS; do not expose it on a public interface.
+Failed checks return HTTP 503, and subsequent passing checks return 200 after cache expiry.
+Health results never stop the Goss process, restart another service, reboot the guest, or modify storage.
+s6 restarts Goss only if the process itself exits.
+Its output goes to the existing catch-all logger.
+
+The package has three separate suites:
+
+- `/usr/share/goss/offline.yaml` checks packaged files and permissions.
+  It can run in the scratch package or an extracted rootfs; it proves nothing about the running kernel or services.
+- `/usr/share/goss/runtime.yaml` cheaply checks PID 1, required tmpfs/proc/sysfs mounts, and the readiness of the required mdevd and syslogd longruns.
+  It never probes its own HTTP endpoint.
+- `/usr/share/goss/acceptance.yaml` includes the other suites and requires the example's actual kernel `6.18.60`, RAM-backed root, devtmpfs, running containerd, s6 processes, compiled database, logs, and named active s6-rc services.
+  Run `goss --gossfile /usr/share/goss/acceptance.yaml validate` on the booted example.
+  For a different kernel or service set, supply an acceptance suite that states those exact expectations.
+
+Goss has no s6 service backend.
+These suites use `s6-svstat`'s machine-readable `true true` readiness output and `s6-rc -a list`, without the misleading `service:` resource.
+Goss's command timeout does not kill children.
+Each shipped command therefore uses `exec timeout -s KILL 2` around a direct read-only s6 command, with a longer three-second Goss timeout.
+Do not add pipelines, disk scans, repairs, or arbitrary child processes to the runtime suite.
+
+Build the binary package for both architectures before building the overlay:
+
+```sh
+linuxkit pkg build --builder-name lk-goss --platforms linux/amd64,linux/arm64 pkg/goss
+linuxkit pkg build --builder-name lk-goss --platforms linux/amd64,linux/arm64 pkg/goss-s6
+LINUXKIT=linuxkit test/cases/040_packages/031_goss/test.sh
+```
+
+The disposable QEMU/KVM scenario runs the real acceptance suite, checks loopback-only exposure, deliberately stops required mdevd, observes persistent 503 without remediation, restores it, and observes 200.
+It requires an unchanged Goss PID and kernel boot ID throughout.
+The failure injection belongs only in the test image.
+These checks do not assert ZFS, ZFSBootMenu, persistent datasets, or s6 inside application containers; those boot/storage features remain separate work.
+
+For the authorized disposable GCP test, run `LINUXKIT=linuxkit test/cases/040_packages/031_goss/gcp.sh`.
+It uses `/tmp/lk-bin/gcloud`, project `linuxkit-515111`, zone `australia-southeast1-b`, and one uniquely named `e2-small` VM without an external IP or service account.
+The same Goss packages and native acceptance/failure/recovery scenario run with DHCP and the stock final metadata image.
+A single read-only serial polling stream appears in the existing Zellij session `new` and `/tmp/lk-goss/gcp-serial.log`.
+The EXIT trap deletes the VM and its auto-delete boot disk, image, and upload bucket, then verifies exact-name queries return nothing.
+Cloud Logging serial records retain the project's normal retention policy.
+No persistent or shared disk is attached.
+
 ## Versions
 
 | Package | Version |

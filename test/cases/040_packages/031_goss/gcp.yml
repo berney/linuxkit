@@ -1,0 +1,26 @@
+# Merge after examples/goss.yml and test.yml: same Goss binary and native suite.
+onboot:
+  - name: sysctl
+    image: linuxkit/sysctl:43ac1d39da329c3567fcb9689e5ca99de6d169b6
+  - name: dhcpcd
+    image: linuxkit/dhcpcd:b87e9ececac55a65eaa592f4dd8b4e0c3009afdb
+    command: ["/sbin/dhcpcd", "--nobackground", "-f", "/dhcpcd.conf", "-1"]
+  - name: metadata
+    image: linuxkit/metadata:eff062aba3bac412c3cd097b763ff4c309cf6840
+files:
+  - path: usr/share/s6/sources/goss-test/dependencies.d/lk-onboot-002-metadata
+    contents: ""
+  - path: etc/goss-test-cloud.yaml
+    contents: |
+      file:
+        /run/config/provider:
+          exists: true
+          contents: ["/^GCP$/"]
+        /run/config/hostname:
+          exists: true
+          contents: ["/^{{ .Vars.hostname }}$/"]
+      command:
+        "exec timeout -s KILL 2 s6-rc -a list":
+          exit-status: 0
+          stdout: ["/^lk-onboot-002-metadata$/"]
+          timeout: 3000

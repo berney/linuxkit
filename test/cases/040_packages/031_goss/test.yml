@@ -1,0 +1,18 @@
+# Merge after examples/goss.yml. The test is a native host longrun too.
+files:
+  - path: usr/libexec/goss-test
+    source: ./check.sh
+    mode: "0755"
+  - path: usr/share/s6/sources/goss-test/type
+    contents: "longrun\n"
+  - path: usr/share/s6/sources/goss-test/run
+    contents: "#!/bin/sh\nexec /usr/libexec/goss-test\n"
+    mode: "0755"
+  - path: usr/share/s6/sources/goss-test/dependencies.d/goss
+    contents: ""
+  - path: usr/share/s6/sources/goss-test/dependencies.d/containerd
+    contents: ""
+  - path: usr/share/s6/sources/goss-test/dependencies.d/mdevd-coldplug
+    contents: ""
+  - path: usr/share/s6/sources/default.d/goss-test
+    contents: ""
