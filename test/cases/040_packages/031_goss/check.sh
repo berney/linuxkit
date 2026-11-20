@@ -47,6 +47,23 @@ s6-svc -u /run/service/mdevd
 waitfor health 200 || fail 'recovery did not yield 200'
 [ "$(s6-svstat -o pid /run/service/goss)" = "$pid" ] || fail 'Goss restarted on recovery'
 [ "$(cat /proc/sys/kernel/random/boot_id)" = "$boot" ] || fail 'guest rebooted on recovery'
+# Concurrent requests after expiry must share one real validation pass.
+sleep 6
+before=$(grep -c 'Stale cache\[res\]' /run/uncaught-logs/current)
+pids=
+for i in $(seq 1 16); do
+    (printf 'GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n' |
+        timeout -s KILL 3 nc 127.0.0.1 8080 > "/run/goss-burst-$i") &
+    pids="$pids $!"
+done
+for child in $pids; do wait "$child" || fail 'concurrent request failed'; done
+for i in $(seq 1 16); do
+    head -n 1 "/run/goss-burst-$i" | grep -q ' 200 ' || fail 'concurrent HTTP response'
+done
+sleep 1
+after=$(grep -c 'Stale cache\[res\]' /run/uncaught-logs/current)
+[ "$((after - before))" -eq 1 ] || fail 'concurrent expiry refreshed more than once'
+echo 'GOSS TEST concurrent expiry: 16 HTTP 200 responses; one refresh'
 # Prove a deliberately slow direct child is killed, not merely abandoned by Goss.
 cat > /run/goss-timeout.yaml <<'EOF'
 command:

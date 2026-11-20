@@ -16,6 +16,7 @@ bucket=gs://$name
 cleanup() {
     status=$?
     trap - EXIT
+    trap '' HUP INT TERM
     set +e
     "$GCLOUD" compute instances delete "$name" --project "$project" --zone "$zone" --quiet
     "$GCLOUD" compute images delete "$name" --project "$project" --quiet
@@ -41,6 +42,9 @@ EOF
 "$LINUXKIT" build --no-sbom --format gcp --dir "$out" --name goss "$src/../../../../examples/goss.yml" "$src/test.yml" "$src/gcp.yml" "$out/gcp-identity.yml"
 cd "$out"
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 "$GCLOUD" storage buckets create "$bucket" --project "$project" --location australia-southeast1 --uniform-bucket-level-access
 "$GCLOUD" storage cp goss.img.tar.gz "$bucket/goss.img.tar.gz"
 "$GCLOUD" compute images create "$name" --project "$project" --source-uri "$bucket/goss.img.tar.gz"

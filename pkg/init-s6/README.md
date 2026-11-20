@@ -199,6 +199,11 @@ The Dockerfile downloads upstream commit `3ff92c1224f06c3ee08a17bd58f03948d798b3
 The [upstream tag](https://api.github.com/repos/goss-org/goss/git/tags/a8fbcf1c2a27488283dc95c9d3aea311c3b5ec6f) resolves to that commit.
 The tag is unsigned; GitHub reports the [commit signature](https://api.github.com/repos/goss-org/goss/git/commits/3ff92c1224f06c3ee08a17bd58f03948d798b392) as verified.
 The recorded checksum protects the build input; it is not an independent upstream signature on the archive.
+A small source patch uses upstream's existing mutex to serialize cache lookup and refresh, so concurrent requests after expiry share one validation pass.
+It also keeps JSON formatting under that mutex because the formatter mutates global color state.
+The deferred unlock runs before the HTTP handler writes the formatted response to the network.
+The build applies it with `patch --fuzz=0`.
+The explicit Dockerfile `verify` target proves the concurrent-expiry regression fails on unpatched source, then runs the patched cache tests under Go's race detector.
 
 The scratch package provides `/usr/bin/goss` and its license, with no libc.
 Use it as a standalone CLI, for example `goss --gossfile checks.yaml validate`.
@@ -213,6 +218,7 @@ Failed checks return HTTP 503, and subsequent passing checks return 200 after ca
 Health results never stop the Goss process, restart another service, reboot the guest, or modify storage.
 s6 restarts Goss only if the process itself exits.
 Its output goes to the existing catch-all logger.
+Goss has no startup dependency on the services it monitors, so it can return 503 even when one never reaches its first readiness notification.
 
 The package has three separate suites:
 
@@ -220,7 +226,7 @@ The package has three separate suites:
   It can run in the scratch package or an extracted rootfs; it proves nothing about the running kernel or services.
 - `/usr/share/goss/runtime.yaml` cheaply checks PID 1, required tmpfs/proc/sysfs mounts, and the readiness of the required mdevd and syslogd longruns.
   It never probes its own HTTP endpoint.
-- `/usr/share/goss/acceptance.yaml` includes the other suites and requires the example's actual kernel `6.18.60`, RAM-backed root, devtmpfs, running containerd, s6 processes, compiled database, logs, and named active s6-rc services.
+- `/usr/share/goss/acceptance.yaml` includes the other suites and requires the example's actual kernel `6.18.60-linuxkit`, RAM-backed root, devtmpfs, ready containerd, s6 processes, compiled database, logs, and named active s6-rc services.
   Run `goss --gossfile /usr/share/goss/acceptance.yaml validate` on the booted example.
   For a different kernel or service set, supply an acceptance suite that states those exact expectations.
 
@@ -234,12 +240,15 @@ Build the binary package for both architectures before building the overlay:
 
 ```sh
 linuxkit pkg build --builder-name lk-goss --platforms linux/amd64,linux/arm64 pkg/goss
+docker buildx build --builder lk-goss --platform linux/amd64 --target verify pkg/goss
 linuxkit pkg build --builder-name lk-goss --platforms linux/amd64,linux/arm64 pkg/goss-s6
 LINUXKIT=linuxkit test/cases/040_packages/031_goss/test.sh
 ```
 
-The disposable QEMU/KVM scenario runs the real acceptance suite, checks loopback-only exposure, deliberately stops required mdevd, observes persistent 503 without remediation, restores it, and observes 200.
-It requires an unchanged Goss PID and kernel boot ID throughout.
+The disposable QEMU/KVM runner first boots with syslogd prevented from ever notifying readiness, requires persistent HTTP 503, then explicitly releases it and requires 200 without restarting Goss or rebooting.
+A second boot runs the full acceptance suite, checks loopback-only exposure, deliberately stops required mdevd, observes persistent 503 without remediation, restores it, and observes 200.
+It also sends 16 simultaneous HTTP requests after cache expiry and requires exactly one refresh.
+Both scenarios require an unchanged Goss PID and kernel boot ID throughout.
 The failure injection belongs only in the test image.
 These checks do not assert ZFS, ZFSBootMenu, persistent datasets, or s6 inside application containers; those boot/storage features remain separate work.
 
@@ -248,6 +257,8 @@ It uses `/tmp/lk-bin/gcloud`, project `linuxkit-515111`, zone `australia-southea
 The same Goss packages and native acceptance/failure/recovery scenario run with DHCP and the stock final metadata image.
 A single read-only serial polling stream appears in the existing Zellij session `new` and `/tmp/lk-goss/gcp-serial.log`.
 The EXIT trap deletes the VM and its auto-delete boot disk, image, and upload bucket, then verifies exact-name queries return nothing.
+HUP, INT and TERM exit with nonzero status through that same cleanup path.
+Run `python3 test/cases/040_packages/031_goss/signal_cleanup_test.py` to exercise all three signals with isolated command fixtures and no cloud calls.
 Cloud Logging serial records retain the project's normal retention policy.
 No persistent or shared disk is attached.
 

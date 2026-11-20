@@ -1,0 +1,20 @@
+# Prevent real syslogd's first readiness without blocking health startup.
+files:
+  - path: usr/share/s6/sources/syslogd/run
+    contents: |
+      #!/bin/sh
+      while [ ! -e /run/goss-release-syslogd ]; do sleep 1; done
+      exec /bin/s6-socklog -d 3 -u 65534 -g 65534 -G "" -t 3000
+    mode: "0755"
+  - path: usr/libexec/goss-preready-test
+    source: ./preready.sh
+    mode: "0755"
+  - path: usr/share/s6/sources/goss-preready-test/type
+    contents: "longrun\n"
+  - path: usr/share/s6/sources/goss-preready-test/run
+    contents: "#!/bin/sh\nexec /usr/libexec/goss-preready-test\n"
+    mode: "0755"
+  - path: usr/share/s6/sources/goss-preready-test/dependencies.d/goss
+    contents: ""
+  - path: usr/share/s6/sources/default.d/goss-preready-test
+    contents: ""

@@ -6,4 +6,4 @@ init:
   - linuxkit/init-s6:e9c860ff80f347f931610fde893bffb59a82746b
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
-  - linuxkit/goss-s6:4b6b31c796bf73b78e42b64550af08ca47faa32e
+  - linuxkit/goss-s6:2725375170f53a3da83dad6c2e859e40432a1a3a
