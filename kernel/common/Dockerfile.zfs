@@ -1,54 +1,56 @@
-ARG IMAGE
 ARG BUILD_IMAGE
+ARG KERNEL_VERSION
+ARG PKG_HASH
+ARG KERNEL_IMAGE=linuxkit/kernel:${KERNEL_VERSION}-${PKG_HASH}
 
-FROM ${IMAGE} AS ksrc
+FROM ${KERNEL_IMAGE} AS ksrc
 
 FROM ${BUILD_IMAGE} AS build
-RUN apk add \
-    attr-dev \
-    autoconf \
-    automake \
+RUN apk add --no-cache \
+    bash \
+    bison \
     build-base \
-    file \
-    git \
+    curl \
+    elfutils-dev \
+    flex \
+    gettext-dev \
+    kmod \
     libtirpc-dev \
-    libtool \
-    mpc1-dev \
-    mpfr-dev \
     openssl-dev \
     util-linux-dev \
     zlib-dev
 
-COPY --from=ksrc /kernel-dev.tar /
-RUN tar xf kernel-dev.tar
-
-# Also extract the kernel modules
-COPY --from=ksrc /kernel.tar /
-RUN tar xf kernel.tar
-
-# SPL is part of the ZFS repo since 0.8.0 (https://github.com/zfsonlinux/zfs/releases/tag/zfs-0.8.0)
-ENV VERSION=0.8.1
-
-ENV ZFS_REPO=https://github.com/zfsonlinux/zfs.git
-ENV ZFS_COMMIT=zfs-${VERSION}
-RUN git clone ${ZFS_REPO} && \
-    cd zfs && \
-    git checkout ${ZFS_COMMIT}
+# Use the source, generated headers, config and symbols from one kernel artifact.
+COPY --from=ksrc /kernel-dev.tar /kernel-headers.tar /kernel.tar /linux.tar.xz /
+RUN tar xf kernel-dev.tar && \
+    tar xf kernel-headers.tar && \
+    tar xf kernel.tar && \
+    tar xf linux.tar.xz -C /usr/src && \
+    cp -a /usr/src/linux-headers-*/. /usr/src/linux/
 
 WORKDIR /zfs
-RUN ./autogen.sh && \
-    ./configure && \
-    ./scripts/make_gitrev.sh && \
-    cd module && \
-    make -j "$(getconf _NPROCESSORS_ONLN)" && \
-    make install
+ENV ZFS_VERSION=2.4.4
+# SHA256 from the release's signed zfs-2.4.4.sha256.asc.
+RUN curl -fsSL https://github.com/openzfs/zfs/releases/download/zfs-${ZFS_VERSION}/zfs-${ZFS_VERSION}.tar.gz -o zfs.tar.gz && \
+    echo "2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1  zfs.tar.gz" | sha256sum -c - && \
+    tar xf zfs.tar.gz --strip-components=1 && \
+    rm zfs.tar.gz
 
-# Run depmod against the new module directory.
-RUN cd /lib/modules && \
-    depmod -ae *
+RUN ./configure --with-linux=/usr/src/linux --with-linux-obj=/usr/src/linux --disable-pyzfs && \
+    make -j "$(getconf _NPROCESSORS_ONLN)" && \
+    make DESTDIR=/out install && \
+    cp -a /lib/modules/. /out/lib/modules/ && \
+    depmod -b /out "$(basename /lib/modules/*)" && \
+    rm -f /out/usr/local/lib/*.a /out/usr/local/lib/*.la
 
 FROM scratch
+ARG KERNEL_IMAGE
+LABEL org.mobyproject.linuxkit.kernel.image="${KERNEL_IMAGE}"
 ENTRYPOINT []
 CMD []
 WORKDIR /
-COPY --from=build /lib/modules/ /lib/modules/
+COPY --from=build /out/lib/modules/ /lib/modules/
+COPY --from=build /out/usr/local/bin/ /usr/local/bin/
+COPY --from=build /out/usr/local/sbin/ /usr/local/sbin/
+COPY --from=build /out/usr/local/lib/ /usr/local/lib/
+COPY --from=build /out/sbin/mount.zfs /sbin/mount.zfs
