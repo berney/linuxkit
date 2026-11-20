@@ -1,0 +1,4 @@
+image: goss-s6
+arches:
+  - amd64
+  - arm64

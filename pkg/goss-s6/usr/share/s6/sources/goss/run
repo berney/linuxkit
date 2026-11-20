@@ -1,0 +1,3 @@
+#!/bin/execlineb -P
+fdmove -c 2 1
+/usr/bin/goss --gossfile /usr/share/goss/runtime.yaml serve --listen-addr 127.0.0.1:8080 --endpoint /healthz --cache 5s --max-concurrent 2 --format json
