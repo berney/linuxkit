@@ -1,0 +1,15 @@
+# Artifact checks only: passing does not prove a running kernel or service.
+file:
+  /usr/bin/goss:
+    exists: true
+    filetype: file
+    mode: "0755"
+  /usr/share/doc/goss/LICENSE:
+    exists: true
+    contents: ["Apache License"]
+  /usr/share/goss/runtime.yaml:
+    exists: true
+    filetype: file
+  /usr/share/goss/acceptance.yaml:
+    exists: true
+    filetype: file

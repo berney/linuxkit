@@ -1,0 +1,45 @@
+# Run on a booted examples/goss.yml guest after its default bundle starts.
+# Required state is fixed; missing services or mounts fail rather than skip.
+gossfile:
+  /usr/share/goss/offline.yaml: {}
+  /usr/share/goss/runtime.yaml: {}
+file:
+  /etc/s6-rc/compiled/current:
+    exists: true
+    filetype: directory
+  /proc/sys/kernel/osrelease:
+    exists: true
+    contents: ["/^6[.]18[.]60-linuxkit$/"]
+  /var/log/mdevd/current:
+    exists: true
+  /var/log/syslog/messages/current:
+    exists: true
+mount:
+  /:
+    exists: true
+    filesystem: tmpfs
+  /dev:
+    exists: true
+    filesystem: devtmpfs
+process:
+  s6-svscan:
+    running: true
+  s6-supervise:
+    running: true
+  containerd:
+    running: true
+command:
+  "exec timeout -s KILL 2 s6-rc -a list":
+    exit-status: 0
+    stdout:
+      - "/^mdevd$/"
+      - "/^mdevd-coldplug$/"
+      - "/^syslogd$/"
+      - "/^containerd$/"
+      - "/^lk-volumes$/"
+      - "/^goss$/"
+    timeout: 3000
+  "exec timeout -s KILL 2 s6-svstat -o up /run/service/containerd":
+    exit-status: 0
+    stdout: ["/^true$/"]
+    timeout: 3000

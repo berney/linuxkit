@@ -1,0 +1,5 @@
+image: goss
+arches:
+  - amd64
+  - arm64
+network: true
