@@ -18,7 +18,7 @@ We publish the following kernel images:
 
 * primary kernel
 * debug kernel
-* tools for the specific kernel build - bcc and perf
+* tools for the specific kernel build - bcc, perf and zfs
 * builder image for the specific kernel build, useful for compiling compatible kernel modules
 
 ### Primary Kernel Images
@@ -43,8 +43,7 @@ suffix added immediately after the version. E.g.
 
 ### Tools
 
-With each kernel image, we also publish images with various tools. As of this writing,
-those tools are `perf` and `bcc`.
+The kernel build supports `perf`, `bcc` and `zfs` tool images.
 
 The tools images are named `linuxkit/kernel-<tool>`, followed by the same tags as the
 primary kernel. For example:
@@ -592,38 +591,35 @@ multi-stage build to add it to a custom package.
 
 ## ZFS
 
-The kernel build Makefile has support for building the ZFS kernel
-modules. Note, the modules are currently not distributed as standard
-LinuxKit packages and if you wish to use them you have to compile them
-yourself:
+The `kernel-zfs` recipe builds OpenZFS 2.4.4 modules and matching userspace.
+It uses the source, generated headers, configuration and `Module.symvers`
+from the selected kernel image. Build a native kernel and its ZFS package with:
 
 ```sh
 cd kernel
-make ORG=<foo> push_zfs_4.9.x # or different kernel version
+make buildplainkernel-<version> buildtool-<version>PARTzfs ARCH=x86_64
 ```
 
-will build and push a `zfs-kmod-4.9.<version>` image to Docker Hub
-under the `ORG` specified. This package contains the all the standard
-kernel modules from the kernel specified plus the `spl` and `zfs`
-kernel modules, with `depmod` run over them, so they can be
-`modprobe`ed. To use the modules do something like this in your YAML
-file:
+The package contains the standard kernel modules plus `spl` and `zfs`,
+with `depmod` run over them. Add the matching `linuxkit/kernel-zfs` image
+to the YAML `init` list to make the modules available to `modprobe`.
+The process loading modules needs `CAP_SYS_MODULE`.
 
-```
-kernel:
-  image: linuxkit/kernel:4.9.<version>
-  cmdline: "console=tty0 console=ttyS0 console=ttyAMA0"
-init:
-  - <foo>/zfs-kmod:4.9.<version>
-  ...
-```
+For an existing local or private kernel, supply `KERNEL_IMAGE=<exact image>`
+in an additional `linuxkit pkg build --build-arg-file` file. The default is
+`linuxkit/kernel:${KERNEL_VERSION}-${PKG_HASH}`. Changes to common recipes
+or the tools list change kernel hashes; the resulting kernel tags must be
+built before building tools that consume them.
 
-Then, you also need to make sure the Alpine `zfs` utilities are
-available in the container where your want to run `zfs` commands. The
-Alpine `zfs` utilities are available in `linuxkit/alpine` and the
-version of the kernel module should match the version of the
-tools. The container where you run the `zfs` tools might also need
-`CAP_SYS_MODULE` to be able to load the kernel modules.
+Matching userspace binaries and libraries are included under `/usr/local`,
+with the mount helper at `/sbin/mount.zfs`. Runtime containers need their
+Alpine library dependencies too; see the ZFS test's Dockerfile. Do not
+substitute a different version of the Alpine `zfs` package.
+
+`test/cases/040_packages/027_zfs/test.sh` takes `KERNEL_IMAGE`, `ZFS_IMAGE`
+and `EXPECTED_KERNEL` (the exact `uname -r`) and runs QEMU/KVM against two
+disposable 2 GiB disks. It checks module loading, userspace versions,
+dataset I/O, export/import persistence and pool destruction.
 
 ## Kernels in examples and tests
 
