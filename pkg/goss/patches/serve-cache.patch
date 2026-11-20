@@ -1,0 +1,13 @@
+--- a/serve.go
++++ b/serve.go
+@@ -96,6 +96,10 @@
+ }
+ 
+ func (h healthHandler) processAndEnsureCached(negotiatedContentType string, outputer outputs.Outputer) res {
++	h.gossMu.Lock()
++	defer h.gossMu.Unlock()
++	// JSON formatting mutates global color state; serialize it before HTTP writes.
++
+ 	var tra [][]resource.TestResult
+ 	cacheKey := "res"
+ 	tmp, found := h.cache.Get(cacheKey)

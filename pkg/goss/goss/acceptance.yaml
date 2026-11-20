@@ -39,7 +39,7 @@ command:
       - "/^lk-volumes$/"
       - "/^goss$/"
     timeout: 3000
-  "exec timeout -s KILL 2 s6-svstat -o up /run/service/containerd":
+  "exec timeout -s KILL 2 s6-svstat -o up,ready /run/service/containerd":
     exit-status: 0
-    stdout: ["/^true$/"]
+    stdout: ["/^true true$/"]
     timeout: 3000
