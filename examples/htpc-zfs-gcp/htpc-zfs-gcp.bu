@@ -1,0 +1,8 @@
+variant: fcos
+version: 1.6.0
+storage:
+  disks:
+    - device: /dev/sdb
+      wipe_table: true
+      partitions:
+        - label: lk-data
