@@ -1,0 +1,140 @@
+ARG BUILD_IMAGE
+ARG KERNEL_VERSION
+ARG PKG_HASH
+ARG KERNEL_IMAGE=linuxkit/kernel:${KERNEL_VERSION}-${PKG_HASH}
+
+FROM ${KERNEL_IMAGE} AS ksrc
+
+FROM ${BUILD_IMAGE} AS build
+ARG KERNEL_IMAGE
+RUN apk add --no-cache \
+    bash \
+    bc \
+    bison \
+    build-base \
+    curl \
+    diffutils \
+    elfutils-dev \
+    findutils \
+    flex \
+    gettext-dev \
+    kmod \
+    libtirpc-dev \
+    linux-headers \
+    openssl \
+    openssl-dev \
+    perl \
+    tar \
+    util-linux-dev \
+    xz \
+    zlib-dev
+
+# Start from the plain kernel artifact's patched source and final config.
+COPY --from=ksrc / /ksrc/
+RUN tar xJf /ksrc/linux.tar.xz -C / && \
+    tar xf /ksrc/kernel-dev.tar -C /tmp && \
+    cp /tmp/usr/src/linux-headers-*/.config /linux/.config && \
+    rm -rf /tmp/usr
+
+WORKDIR /zfs
+ENV ZFS_VERSION=2.4.4
+# SHA256 from the release's signed zfs-2.4.4.sha256.asc.
+RUN curl -fsSL https://github.com/openzfs/zfs/releases/download/zfs-${ZFS_VERSION}/zfs-${ZFS_VERSION}.tar.gz -o zfs.tar.gz && \
+    echo "2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1  zfs.tar.gz" | sha256sum -c - && \
+    tar xf zfs.tar.gz --strip-components=1 && \
+    rm zfs.tar.gz
+
+# A distinct local version keeps this kernel's module tree apart from the
+# modular kernel-zfs package, which targets the plain -linuxkit kernel.
+WORKDIR /linux
+RUN sed -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-linuxkit-zfs"/' .config && \
+    make olddefconfig && \
+    make prepare scripts && \
+    cd /zfs && \
+    ./configure --enable-linux-builtin --with-linux=/linux --with-linux-obj=/linux && \
+    ./copy-builtin /linux && \
+    cd /linux && \
+    printf 'CONFIG_ZFS=y\n' >> .config && \
+    make olddefconfig && \
+    grep -qx 'CONFIG_ZFS=y' .config
+
+RUN make -j "$(getconf _NPROCESSORS_ONLN)" KCFLAGS="-fno-pie" && \
+    mkdir -p /out && \
+    case $(uname -m) in \
+    x86_64) \
+        cp arch/x86_64/boot/bzImage /out/kernel; \
+        ;; \
+    aarch64) \
+        if [ -f arch/arm64/boot/Image.gz ]; then \
+            cp arch/arm64/boot/Image.gz /out/kernel; \
+        else \
+            cp arch/arm64/boot/vmlinuz.efi /out/kernel; \
+        fi \
+        ;; \
+    riscv64) \
+        if [ -f arch/riscv/boot/Image.gz ]; then \
+            cp arch/riscv/boot/Image.gz /out/kernel; \
+        else \
+            cp arch/riscv/boot/vmlinuz.efi /out/kernel; \
+        fi \
+        ;; \
+    esac && \
+    cp System.map /out
+
+# Matching userspace, built separately from the in-kernel copy.
+RUN cd /zfs && \
+    make distclean && \
+    ./configure --with-config=user --disable-pyzfs && \
+    make -j "$(getconf _NPROCESSORS_ONLN)" && \
+    make DESTDIR=/zfs-user install && \
+    rm -f /zfs-user/usr/local/lib/*.a /zfs-user/usr/local/lib/*.la
+
+# Modules (and arm64 device trees), with ZFS userspace in the same tarball so
+# a manifest needs only this kernel image.
+RUN make INSTALL_MOD_PATH=/tmp/kernel-modules modules_install && \
+    ( DVER=$(basename $(find /tmp/kernel-modules/lib/modules/ -mindepth 1 -maxdepth 1)) && \
+      grep -q 'zfs' /tmp/kernel-modules/lib/modules/$DVER/modules.builtin && \
+      cd /tmp/kernel-modules/lib/modules/$DVER && \
+      rm -f build source && \
+      ln -s /usr/src/linux-headers-$DVER build ) && \
+    case $(uname -m) in \
+    aarch64) \
+        make INSTALL_DTBS_PATH=/tmp/kernel-modules/boot/dtb dtbs_install; \
+        ;; \
+    esac && \
+    cp -a /zfs-user/usr /zfs-user/sbin /tmp/kernel-modules/ && \
+    ( cd /tmp/kernel-modules && tar cf /out/kernel.tar . )
+
+# ZFS adds no UAPI headers, so these match the plain kernel's.
+RUN cp /ksrc/kernel-headers.tar /out/kernel-headers.tar
+
+RUN DVER=$(basename $(find /tmp/kernel-modules/lib/modules/ -mindepth 1 -maxdepth 1)) && \
+    dir=/tmp/usr/src/linux-headers-$DVER && \
+    mkdir -p $dir && \
+    cp /linux/.config $dir && \
+    cp /linux/Module.symvers $dir && \
+    find . -path './include/*' -prune -o \
+           -path './arch/*/include' -prune -o \
+           -path './scripts/*' -prune -o \
+           -type f \( -name 'Makefile*' -o -name 'Kconfig*' -o -name 'Kbuild*' -o \
+                      -name '*.lds' -o -name '*.pl' -o -name '*.sh' -o \
+                      -name 'objtool' -o -name 'fixdep' -o -name 'randomize_layout_seed.h' \) | \
+         tar cf - -T - | (cd $dir; tar xf -) && \
+    ( cd /tmp && tar cf /out/kernel-dev.tar usr/src )
+
+RUN XZ_DEFAULTS="-T0" tar cJf /out/linux.tar.xz /linux && \
+    for f in kernel-source-info kernel-builder intel-ucode.cpio intel-ucode-license.txt; do \
+        [ -f /ksrc/$f ] && cp /ksrc/$f /out/ || true; \
+    done && \
+    printf 'ZFS_VERSION=%s\nKERNEL_IMAGE=%s\n' "${ZFS_VERSION}" "${KERNEL_IMAGE}" > /out/zfs-builtin-info
+
+FROM scratch
+ARG KERNEL_IMAGE
+LABEL org.mobyproject.linuxkit.kernel.image="${KERNEL_IMAGE}"
+ENTRYPOINT []
+CMD []
+WORKDIR /
+COPY --from=build /out/ /
+# Also at the image root, so a test or tool image can copy the userspace.
+COPY --from=build /zfs-user/usr/local/ /usr/local/
+COPY --from=build /zfs-user/sbin/mount.zfs /sbin/mount.zfs
