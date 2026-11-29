@@ -18,7 +18,7 @@ We publish the following kernel images:
 
 * primary kernel
 * debug kernel
-* tools for the specific kernel build - bcc, perf and zfs
+* tools for the specific kernel build - bcc, perf, zfs and zfs-builtin
 * builder image for the specific kernel build, useful for compiling compatible kernel modules
 
 ### Primary Kernel Images
@@ -43,7 +43,7 @@ suffix added immediately after the version. E.g.
 
 ### Tools
 
-The kernel build supports `perf`, `bcc` and `zfs` tool images.
+The kernel build supports `perf`, `bcc`, `zfs` and `zfs-builtin` tool images.
 
 The tools images are named `linuxkit/kernel-<tool>`, followed by the same tags as the
 primary kernel. For example:
@@ -616,10 +616,30 @@ with the mount helper at `/sbin/mount.zfs`. Runtime containers need their
 Alpine library dependencies too; see the ZFS test's Dockerfile. Do not
 substitute a different version of the Alpine `zfs` package.
 
+### Builtin ZFS kernel
+
+The `kernel-zfs-builtin` recipe builds a second kernel with OpenZFS 2.4.4 compiled in (`CONFIG_ZFS=y`).
+It starts from the selected kernel image's patched source and configuration, runs OpenZFS `copy-builtin`, and sets `CONFIG_LOCALVERSION="-linuxkit-zfs"` so its module tree never collides with the modular package.
+Build it after the plain kernel:
+
+```sh
+cd kernel
+make buildplainkernel-<version> buildtool-<version>PARTzfs-builtin ARCH=x86_64
+```
+
+The image has the same files as a kernel image, so use it directly in the YAML `kernel` section.
+Its `kernel.tar` also contains the matching userspace under `/usr/local` and `/sbin/mount.zfs`, so no `init` image is needed.
+The same userspace is at the image root for building runtime containers.
+ZFS does not need module loading with this kernel; `CONFIG_MODULES` itself is unchanged.
+
+### Testing
+
 `test/cases/040_packages/027_zfs/test.sh` takes `KERNEL_IMAGE`, `ZFS_IMAGE`
 and `EXPECTED_KERNEL` (the exact `uname -r`) and runs QEMU/KVM against two
-disposable 2 GiB disks. It checks module loading, userspace versions,
-dataset I/O, export/import persistence and pool destruction.
+disposable 2 GiB disks. It checks module loading or the builtin module,
+userspace versions, dataset I/O, export/import persistence and pool
+destruction. For a builtin ZFS kernel, set `ZFS_IMAGE` to the same image as
+`KERNEL_IMAGE`.
 
 ## Kernels in examples and tests
 

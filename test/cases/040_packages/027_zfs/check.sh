@@ -4,10 +4,16 @@ trap 'echo "zfs test suite FAILED"' EXIT
 
 [ "$(uname -r)" = "$1" ]
 grep -qw linuxkit.zfs-test /proc/cmdline
-modprobe zfs
-grep -q '^zfs ' /proc/modules
-grep -q '^spl ' /proc/modules
-[ "$(modinfo -F vermagic zfs | cut -d ' ' -f 1)" = "$1" ]
+if grep -q 'zfs\.ko$' "/lib/modules/$1/modules.builtin"; then
+	# Built in: nothing to load, but the kernel still exposes the module.
+	if grep -q '^zfs ' /proc/modules; then exit 1; fi
+	[ -d /sys/module/zfs ]
+else
+	modprobe zfs
+	grep -q '^zfs ' /proc/modules
+	grep -q '^spl ' /proc/modules
+	[ "$(modinfo -F vermagic zfs | cut -d ' ' -f 1)" = "$1" ]
+fi
 VERSION=$(cat /sys/module/zfs/version)
 [ "$(zfs --version)" = "$(printf 'zfs-%s\nzfs-kmod-%s' "$VERSION" "$VERSION")" ]
 [ "$(zpool --version)" = "$(zfs --version)" ]
