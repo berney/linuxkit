@@ -1,11 +1,18 @@
 #!/bin/sh
-# shortcut: runs every boot and will re-apply disks, persist Ignition state on the host before this holds real data
+# An earlier oneshot creates this flag when the machine's storage already
+# exists; Ignition's disks stage would otherwise wipe it on every boot.
+provisioned=/run/ignition/provisioned
 set -eu
 
 log() {
 	printf '%s\n' "$*"
-	printf 'ignition: %s\n' "$*" > /dev/kmsg 2>/dev/null || true
+	{ printf 'ignition: %s\n' "$*" > /dev/kmsg; } 2>/dev/null || true
 }
+
+if [ -e "$provisioned" ]; then
+	log "$provisioned exists, already provisioned; skipping"
+	exit 0
+fi
 
 platform=gcp
 if [ -n "${IGNITION_CONFIG_FILE:-}" ]; then
