@@ -41,9 +41,12 @@ onboot:
   - name: zpool-init
     image: linuxkit/zpool-init:dev
     command: ["/bin/sh", "/zpool-init.sh", "create"]
+    # htpc/media is mounted at /media here and must propagate to the host.
+    rootfsPropagation: shared
     binds:
       - /dev:/dev
       - /sys:/sys:ro
+      - /media:/media:rshared,rbind
     devices:
       - path: all
         type: a
@@ -53,3 +56,7 @@ services:
   - name: poweroff
     image: linuxkit/poweroff:4059858a555bed90c2280fa9b060b7a8f8de6d45
     command: ["/bin/sh", "/poweroff.sh", "60"]
+files:
+  - path: media
+    directory: true
+    mode: "0755"
