@@ -1,0 +1,9 @@
+# Shipped by earlyoom-s6; included by goss's runtime.yaml.
+process:
+  earlyoom:
+    running: true
+command:
+  "exec timeout -s KILL 2 s6-svstat -o up,ready /run/service/earlyoom":
+    exit-status: 0
+    stdout: ["/^true true$/"]
+    timeout: 3000

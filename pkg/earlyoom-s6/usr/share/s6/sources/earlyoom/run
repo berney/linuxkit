@@ -1,0 +1,6 @@
+#!/bin/execlineb -P
+# Kill the largest process when available memory and free swap are both at or below 10%
+# (earlyoom's defaults), before the kernel reaches a state where nothing can allocate.
+# Never pick init, the device manager, the container runtime, sshd, health checks or itself.
+fdmove -c 2 1
+earlyoom -r 3600 --avoid "^(s6-.*|mdevd.*|containerd.*|runc|sshd|goss|earlyoom)$"
