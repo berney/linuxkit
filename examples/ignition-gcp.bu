@@ -1,0 +1,13 @@
+variant: fcos
+version: 1.6.0
+storage:
+  disks:
+    - device: /dev/sdb
+      wipe_table: true
+      partitions:
+        - label: lk-data
+  filesystems:
+    - device: /dev/sdb1
+      format: ext4
+      wipe_filesystem: true
+      label: lk-data

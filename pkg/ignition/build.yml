@@ -1,0 +1,15 @@
+image: ignition
+network: true
+config:
+  binds:
+    - /dev:/dev
+    - /sys:/sys
+    - /proc:/proc
+    - /run:/run
+  devices:
+    - path: all
+      type: b
+  capabilities:
+    - CAP_SYS_ADMIN
+    - CAP_MKNOD
+  net: host
