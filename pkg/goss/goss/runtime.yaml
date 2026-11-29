@@ -1,29 +1,4 @@
-# Native host namespaces only; no HTTP self-check and no storage operations.
-file:
-  /proc/1/comm:
-    exists: true
-    contents: ["/^s6-svscan$/"]
-mount:
-  /proc:
-    exists: true
-    filesystem: proc
-  /sys:
-    exists: true
-    filesystem: sysfs
-  /run:
-    exists: true
-    filesystem: tmpfs
-  /var:
-    exists: true
-    filesystem: tmpfs
-command:
-  # Goss's timeout does not kill children: exec removes its shell, and the
-  # platform timeout kills these direct, read-only children before Goss expires.
-  "exec timeout -s KILL 2 s6-svstat -o up,ready /run/service/mdevd":
-    exit-status: 0
-    stdout: ["/^true true$/"]
-    timeout: 3000
-  "exec timeout -s KILL 2 s6-svstat -o up,ready /run/service/syslogd":
-    exit-status: 0
-    stdout: ["/^true true$/"]
-    timeout: 3000
+# Runtime health: core checks plus any that init packages add to runtime.d.
+# 00-core.yaml always matches, so the glob never fails on an image without extras.
+gossfile:
+  /usr/share/goss/runtime.d/*.yaml: {}
