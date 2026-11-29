@@ -1,9 +1,10 @@
 # Shipped by earlyoom-s6; included by goss's runtime.yaml.
+# earlyoom cannot notify s6 of readiness, so s6 reports it up but never ready.
 process:
   earlyoom:
     running: true
 command:
-  "exec timeout -s KILL 2 s6-svstat -o up,ready /run/service/earlyoom":
+  "exec timeout -s KILL 2 s6-svstat -o up /run/service/earlyoom":
     exit-status: 0
-    stdout: ["/^true true$/"]
+    stdout: ["/^true$/"]
     timeout: 3000
