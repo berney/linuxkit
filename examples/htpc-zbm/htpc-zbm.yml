@@ -12,11 +12,15 @@ onboot:
   - name: dhcpcd
     image: linuxkit/dhcpcd:b87e9ececac55a65eaa592f4dd8b4e0c3009afdb
     command: ["/sbin/dhcpcd", "--nobackground", "-f", "/dhcpcd.conf", "-1"]
+services:
+  # A service, not onboot: onboot steps run in a chain before every service, so a hung pool
+  # import there would also stop networking, WireGuard and remote access from starting.
+  # It stays up after the import so s6 does not rerun it; a failure shows in its log.
   - name: zpool-init
     image: linuxkit/zpool-init:dev
     # The installer creates the pool; this boot only imports it. The device does not exist,
     # so if the import fails zpool-init stops instead of creating anything.
-    command: ["/bin/sh", "/zpool-init.sh", "create", "/dev/zbm-no-create"]
+    command: ["/bin/sh", "-c", "/bin/sh /zpool-init.sh create /dev/zbm-no-create; exec sleep 2147483647"]
     # htpc/media is mounted at /media here and must propagate to the host.
     rootfsPropagation: shared
     binds:
@@ -28,7 +32,6 @@ onboot:
         type: a
     capabilities:
       - all
-services:
   - name: zbmtest
     image: linuxkit/zbmtest:dev
     pid: host
@@ -36,7 +39,7 @@ services:
       - /dev:/dev
       - /:/host:ro
       - /run:/host/run
-      - /media:/media
+      - /media:/media:rslave,rbind
     devices:
       - path: all
         type: a
