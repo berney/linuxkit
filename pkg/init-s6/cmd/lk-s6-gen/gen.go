@@ -11,7 +11,11 @@ import (
 	"strings"
 )
 
-const requiresAnnotation = "org.linuxkit.s6.requires"
+const (
+	requiresAnnotation = "org.linuxkit.s6.requires"
+	// typeAnnotation "oneshot" makes a service an s6-rc oneshot outside the onboot chain
+	typeAnnotation = "org.linuxkit.s6.type"
+)
 
 // validName: s6-rc names become directory and file names; keep them to a safe set.
 var validNameRe = regexp.MustCompile(`^[A-Za-z0-9_@:+-][A-Za-z0-9._@:+-]*$`)
@@ -82,20 +86,28 @@ func Generate(root, out string) ([]string, error) {
 	for _, n := range append(onbootNames, "lk-volumes", "lk-onboot") {
 		known[n] = true
 	}
+	annotations := map[string]map[string]string{}
 	for _, s := range services {
+		var cfg struct {
+			Annotations map[string]string `json:"annotations"`
+		}
+		if err := readJSON(filepath.Join(root, "containers/services", s, "config.json"), &cfg, false); err != nil {
+			return nil, err
+		}
+		annotations[s] = cfg.Annotations
+		switch t := cfg.Annotations[typeAnnotation]; t {
+		case "", "longrun":
+			known["lk-svc-"+s+"-log"] = true
+		case "oneshot":
+		default:
+			return nil, fmt.Errorf("service %s: %s is %q, want longrun or oneshot", s, typeAnnotation, t)
+		}
 		known["lk-svc-"+s] = true
-		known["lk-svc-"+s+"-log"] = true
 	}
 	var warnings []string
 	defaults := []string{"lk-onboot"}
 	for _, s := range services {
 		dir := filepath.Join(root, "containers/services", s)
-		var cfg struct {
-			Annotations map[string]string `json:"annotations"`
-		}
-		if err := readJSON(filepath.Join(dir, "config.json"), &cfg, false); err != nil {
-			return nil, err
-		}
 		var rt struct {
 			Namespace string `json:"namespace"`
 		}
@@ -106,7 +118,7 @@ func Generate(root, out string) ([]string, error) {
 			warnings = append(warnings, fmt.Sprintf("service %s: runtime.namespace %q is a containerd setting and is ignored by init-s6", s, rt.Namespace))
 		}
 		deps := []string{"lk-onboot"}
-		for _, r := range strings.Split(cfg.Annotations[requiresAnnotation], ",") {
+		for _, r := range strings.Split(annotations[s][requiresAnnotation], ",") {
 			if r = strings.TrimSpace(r); r == "" {
 				continue
 			}
@@ -116,6 +128,14 @@ func Generate(root, out string) ([]string, error) {
 			deps = append(deps, r)
 		}
 		n, log := "lk-svc-"+s, "lk-svc-"+s+"-log"
+		if annotations[s][typeAnnotation] == "oneshot" {
+			// keeps the container's exit status, unlike onboot steps, so s6-rc records a failure
+			// and does not start the services that require it
+			w.oneshot(n, "foreground { mkdir -p /var/log/"+s+" } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/"+s+" p"+s+
+				": 1 } fdmove -c 2 1 /usr/bin/service run "+s, deps)
+			defaults = append(defaults, n)
+			continue
+		}
 		w.longrun(n, "fdmove -c 2 1 /usr/bin/service run "+s, deps)
 		w.file(n, "producer-for", log)
 		w.longrun(log, "if { mkdir -p /var/log/"+s+" } s6-log -b -- T s1000000 n10 /var/log/"+s, nil)

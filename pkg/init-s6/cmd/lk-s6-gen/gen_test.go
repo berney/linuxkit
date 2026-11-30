@@ -239,3 +239,55 @@ func TestGenerateOnshutdownEmpty(t *testing.T) {
 		t.Errorf("contents = %v", got)
 	}
 }
+
+func TestGenerateOneshotService(t *testing.T) {
+	root := tree(t, map[string]string{
+		"containers/services/pool/config.json":  `{"annotations":{"org.linuxkit.s6.type":"oneshot"}}`,
+		"containers/services/media/config.json": `{"annotations":{"org.linuxkit.s6.requires":"lk-svc-pool"}}`,
+		"containers/services/net/config.json":   `{}`,
+	})
+	out, _ := gen(t, root)
+	if got := read(t, filepath.Join(out, "lk-svc-pool/type")); got != "oneshot\n" {
+		t.Errorf("type = %q", got)
+	}
+	// the exit status of the container is kept, unlike onboot steps, so dependents see a failure
+	want := "foreground { mkdir -p /var/log/pool } pipeline -w { s6-log -b -- T s1000000 n10 /var/log/pool ppool: 1 } fdmove -c 2 1 /usr/bin/service run pool\n"
+	if got := read(t, filepath.Join(out, "lk-svc-pool/up")); got != want {
+		t.Errorf("up = %q, want %q", got, want)
+	}
+	if got := list(t, filepath.Join(out, "lk-svc-pool/dependencies.d")); !reflect.DeepEqual(got, []string{"lk-onboot"}) {
+		t.Errorf("pool deps = %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(out, "lk-svc-pool-log")); !os.IsNotExist(err) {
+		t.Errorf("oneshot service has a logger longrun: %v", err)
+	}
+	exists(t, filepath.Join(out, "lk-svc-media/dependencies.d/lk-svc-pool"))
+	if got := list(t, filepath.Join(out, "lk-svc-net/dependencies.d")); !reflect.DeepEqual(got, []string{"lk-onboot"}) {
+		t.Errorf("net deps = %v", got)
+	}
+	d := list(t, filepath.Join(out, "default/contents.d"))
+	for _, n := range []string{"lk-svc-pool", "lk-svc-media", "lk-svc-net"} {
+		if sort.SearchStrings(d, n) == len(d) || d[sort.SearchStrings(d, n)] != n {
+			t.Errorf("default lacks %s: %v", n, d)
+		}
+	}
+}
+
+func TestGenerateServiceTypeErrors(t *testing.T) {
+	for files, want := range map[string]string{
+		`{"annotations":{"org.linuxkit.s6.type":"bundle"}}`: `"bundle"`,
+	} {
+		root := tree(t, map[string]string{"containers/services/x/config.json": files})
+		_, err := Generate(root, filepath.Join(t.TempDir(), "src"))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %s", err, want)
+		}
+	}
+	root := tree(t, map[string]string{
+		"containers/services/pool/config.json": `{"annotations":{"org.linuxkit.s6.type":"oneshot"}}`,
+		"containers/services/b/config.json":    `{"annotations":{"org.linuxkit.s6.requires":"lk-svc-pool-log"}}`,
+	})
+	if _, err := Generate(root, filepath.Join(t.TempDir(), "src")); err == nil || !strings.Contains(err.Error(), "lk-svc-pool-log") {
+		t.Errorf("requiring a oneshot's logger: err = %v", err)
+	}
+}

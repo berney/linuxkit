@@ -66,6 +66,7 @@ starts anything, so every logger below can write there.
 | `lk-volumes` (`service` as `volumes`) | `/var/log/volumes` | `volumes: <line>` |
 | onboot / onshutdown container `<NNN-name>` | `/var/log/onboot/<NNN-name>`, `/var/log/onshutdown/<NNN-name>` | `<NNN-name>: <line>` |
 | service container `<name>` | `/var/log/<name>` (longrun `lk-svc-<name>-log`) | no |
+| oneshot service container `<name>` (`org.linuxkit.s6.type: oneshot`) | `/var/log/<name>` | `<name>: <line>` |
 | `getty` of `linuxkit/getty-s6`: instance supervisors and agettys | `/var/log/getty` (longrun `getty-log`) | no |
 | programs that log through `syslog(3)` (`/dev/log`), such as `login` and `agetty` | `/var/log/syslog/auth` (`auth`, `authpriv`), `/var/log/syslog/messages` (the rest), longrun `syslogd-log` | no |
 | anything else (s6-rc itself, s6-supervise warnings, other packages' oneshots) | catch-all `/run/uncaught-logs` | yes |
@@ -103,6 +104,32 @@ its stdout keeps only that `s6-log` alive, and the next step may start before
 `mdevd-coldplug` and `lk-volumes` work the same way, with their own
 directory and prefix; `mdevd-coldplug` keeps its exit code, so a failed
 coldplug still fails the transition before `lk-volumes`.
+
+### Services that run once
+
+Every service depends on all onboot steps, which run one after another with
+no timeout, so an onboot step that hangs (a pool import blocked on a bad disk)
+stops every service, including networking and remote access. A service with
+the annotation `org.linuxkit.s6.type: oneshot` runs once instead, beside the
+other services: it becomes the oneshot `lk-svc-<name>`, whose up script runs
+`service run <name>` with its output logged like an onboot step's. Unlike an
+onboot step it keeps the container's exit status, so a failure is recorded
+and the services that list it in `org.linuxkit.s6.requires` do not start;
+services that do not require it start without waiting for it.
+
+```yaml
+services:
+  - name: zpool-import
+    image: ...
+    annotations:
+      org.linuxkit.s6.type: oneshot
+  - name: kodi
+    image: ...
+    annotations:
+      org.linuxkit.s6.requires: lk-svc-zpool-import
+```
+
+The other value is `longrun`, the default; anything else fails the build.
 
 ### Syslog
 
