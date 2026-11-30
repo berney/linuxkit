@@ -1,0 +1,9 @@
+# Shipped by watchdog-s6; included by goss's runtime.yaml.
+process:
+  watchdog:
+    running: true
+command:
+  "exec timeout -s KILL 2 s6-svstat -o up /run/service/watchdog":
+    exit-status: 0
+    stdout: ["/^true$/"]
+    timeout: 3000

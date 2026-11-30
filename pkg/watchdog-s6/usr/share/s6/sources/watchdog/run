@@ -1,0 +1,23 @@
+#!/bin/sh
+# Feed one watchdog: the first hardware one, else softdog. Only the opened device is armed,
+# so a built-in softdog is harmless on machines with a hardware watchdog.
+# If this process stops feeding for 60 s (hung or SIGSTOPped), the watchdog reboots the machine.
+# If it dies, s6 restarts it and it reopens the device well within the timeout.
+# On SIGTERM, as in an orderly shutdown, busybox watchdog disarms the device first.
+exec 2>&1
+hw= soft=
+for w in /sys/class/watchdog/watchdog*; do
+	[ -e "$w/identity" ] || continue
+	id=$(cat "$w/identity")
+	case "$id" in
+	"Software Watchdog") soft=${soft:-/dev/${w##*/}} ;;
+	*) hw=${hw:-/dev/${w##*/}} ;;
+	esac
+done
+dev=${hw:-$soft}
+if [ -z "$dev" ]; then
+	echo "watchdog: no watchdog device; nothing to feed"
+	exec s6-pause
+fi
+echo "watchdog: feeding $dev ($(cat "/sys/class/watchdog/${dev##*/}/identity")), timeout 60 s, every 10 s"
+exec watchdog -F -T 60 -t 10 "$dev"
