@@ -34,7 +34,9 @@ create)
 	else
 		for _ in $(seq 1 30); do [ -b "$dev" ] && break; sleep 1; done
 		[ -b "$dev" ] || { echo "zpool-init: $dev missing"; exit 1; }
-		zpool create -f -o ashift=12 -o cachefile=none -O compression=lz4 -O atime=off -O mountpoint=none "$pool" "$dev"
+		# No -f: zpool create refuses a device that holds any pool label or filesystem, so a
+		# failed import of an existing pool stops the boot here instead of wiping the pool.
+		zpool create -o ashift=12 -o cachefile=none -O compression=lz4 -O atime=off -O mountpoint=none "$pool" "$dev"
 		zfs create -o copies=2 "$pool/OS"
 		zfs create -o mountpoint=/media "$pool/media"
 		zfs set lk:created="$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$pool"

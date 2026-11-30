@@ -3,6 +3,7 @@ version: 1.6.0
 storage:
   disks:
     - device: /dev/sdb
-      wipe_table: true
+      # Keep an existing table: Ignition reuses a matching lk-data partition and creates it on a blank disk.
+      wipe_table: false
       partitions:
         - label: lk-data
