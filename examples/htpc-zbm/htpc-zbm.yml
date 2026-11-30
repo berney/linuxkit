@@ -2,7 +2,7 @@ kernel:
   image: linuxkit/kernel-zfs-builtin:6.18.65-nw
   cmdline: "console=ttyS0"
 init:
-  - linuxkit/init-s6:e9c860ff80f347f931610fde893bffb59a82746b
+  - linuxkit/init-s6:19bae085d74898477e565ebd858150280ae98225
   - linuxkit/runc-s6:4f31639bc2e9dbf2b5a1811a5e4d168b6acdbc88
   - linuxkit/containerd-s6:a0c77ce8c649c70ccea4a3ce525054abaddfc279
   - linuxkit/ca-certificates:695574301bd08dda987dccb31e384f7fab3c5c05
@@ -13,14 +13,16 @@ onboot:
     image: linuxkit/dhcpcd:b87e9ececac55a65eaa592f4dd8b4e0c3009afdb
     command: ["/sbin/dhcpcd", "--nobackground", "-f", "/dhcpcd.conf", "-1"]
 services:
-  # A service, not onboot: onboot steps run in a chain before every service, so a hung pool
-  # import there would also stop networking, WireGuard and remote access from starting.
-  # It stays up after the import so s6 does not rerun it; a failure shows in its log.
+  # A oneshot service, not onboot: onboot steps run in a chain before every service, so a hung
+  # pool import there would also stop networking, WireGuard and remote access from starting.
+  # Services that need the pool require lk-svc-zpool-init and do not start if the import fails.
   - name: zpool-init
     image: linuxkit/zpool-init:dev
+    annotations:
+      org.linuxkit.s6.type: oneshot
     # The installer creates the pool; this boot only imports it. The device does not exist,
     # so if the import fails zpool-init stops instead of creating anything.
-    command: ["/bin/sh", "-c", "/bin/sh /zpool-init.sh create /dev/zbm-no-create; exec sleep 2147483647"]
+    command: ["/bin/sh", "/zpool-init.sh", "create", "/dev/zbm-no-create"]
     # htpc/media is mounted at /media here and must propagate to the host.
     rootfsPropagation: shared
     binds:
@@ -34,6 +36,8 @@ services:
       - all
   - name: zbmtest
     image: linuxkit/zbmtest:dev
+    annotations:
+      org.linuxkit.s6.requires: lk-svc-zpool-init
     pid: host
     binds:
       - /dev:/dev
