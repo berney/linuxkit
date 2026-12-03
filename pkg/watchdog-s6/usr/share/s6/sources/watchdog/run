@@ -3,7 +3,9 @@
 # so a built-in softdog is harmless on machines with a hardware watchdog.
 # If this process stops feeding for 60 s (hung or SIGSTOPped), the watchdog reboots the machine.
 # If it dies, s6 restarts it and it reopens the device well within the timeout.
-# On SIGTERM, as in an orderly shutdown, busybox watchdog disarms the device first.
+# On SIGTERM, as in an orderly shutdown, busybox watchdog disarms the device first, unless the
+# kernel has CONFIG_WATCHDOG_NOWAYOUT: then stopping this service does not disarm it, so a
+# shutdown that hangs, or stopping the service by hand, ends in a reboot after 60 s.
 exec 2>&1
 hw= soft=
 for w in /sys/class/watchdog/watchdog*; do
