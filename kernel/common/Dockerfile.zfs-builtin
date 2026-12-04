@@ -2,8 +2,44 @@ ARG BUILD_IMAGE
 ARG KERNEL_VERSION
 ARG PKG_HASH
 ARG KERNEL_IMAGE=linuxkit/kernel:${KERNEL_VERSION}-${PKG_HASH}
+# OpenZFS built into the kernel and as userspace; SHA256 from the release's signed zfs-<version>.sha256.asc.
+ARG ZFS_VERSION=2.4.4
+ARG ZFS_SHA256=2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1
 
 FROM ${KERNEL_IMAGE} AS ksrc
+
+# The OpenZFS release, verified once for the kernel and the userspace builds.
+FROM ${BUILD_IMAGE} AS zfssrc
+ARG ZFS_VERSION
+ARG ZFS_SHA256
+WORKDIR /zfs
+RUN apk add --no-cache curl && \
+    curl -fsSL https://github.com/openzfs/zfs/releases/download/zfs-${ZFS_VERSION}/zfs-${ZFS_VERSION}.tar.gz -o zfs.tar.gz && \
+    echo "${ZFS_SHA256}  zfs.tar.gz" | sha256sum -c - && \
+    tar xf zfs.tar.gz --strip-components=1 && \
+    rm zfs.tar.gz
+
+# Static ZFS userspace (zpool, zfs, zdb, mount.zfs, ...): the tools run in a LinuxKit root
+# filesystem that has none of their libraries. Upstream Alpine, as the linuxkit/alpine mirror
+# lacks the static archives.
+FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab AS zfsuser
+RUN apk add --no-cache bash build-base gettext-dev gettext-static libeconf-dev libtirpc-dev libtirpc-static \
+      linux-headers openssl-dev openssl-libs-static util-linux-dev util-linux-static zlib-dev zlib-static
+COPY --from=zfssrc /zfs /zfs
+WORKDIR /zfs
+# --disable-shared: no libzfs*.so; libtool's -all-static makes each program a static executable.
+# pkg-config --static adds the libraries' own dependencies; blkid.pc omits libeconf, so LIBS adds it.
+# libzpool (zdb, zstream, zhack, ztest) carries the same CRYPTOGAMS AES-GCM/GHASH assembly as
+# libcrypto.a under the same symbol names; --allow-multiple-definition keeps ZFS's own copy.
+RUN PKG_CONFIG="pkg-config --static" ./configure --with-config=user --disable-pyzfs --disable-shared --enable-static && \
+    make -j "$(getconf _NPROCESSORS_ONLN)" LDFLAGS="-all-static -Wl,--allow-multiple-definition" LIBS=-leconf && \
+    make DESTDIR=/zfs-user install-strip && \
+    rm -rf /zfs-user/usr/local/lib /zfs-user/usr/local/include && \
+    for f in /zfs-user/usr/local/sbin/* /zfs-user/usr/local/bin/* /zfs-user/sbin/*; do \
+      if head -c 4 "$f" | grep -q ELF && readelf -l "$f" | grep -q 'program interpreter'; then \
+        echo "not static: $f"; exit 1; \
+      fi; \
+    done
 
 FROM ${BUILD_IMAGE} AS build
 ARG KERNEL_IMAGE
@@ -36,13 +72,9 @@ RUN tar xJf /ksrc/linux.tar.xz -C / && \
     cp /tmp/usr/src/linux-headers-*/.config /linux/.config && \
     rm -rf /tmp/usr
 
-WORKDIR /zfs
-ENV ZFS_VERSION=2.4.4
-# SHA256 from the release's signed zfs-2.4.4.sha256.asc.
-RUN curl -fsSL https://github.com/openzfs/zfs/releases/download/zfs-${ZFS_VERSION}/zfs-${ZFS_VERSION}.tar.gz -o zfs.tar.gz && \
-    echo "2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1  zfs.tar.gz" | sha256sum -c - && \
-    tar xf zfs.tar.gz --strip-components=1 && \
-    rm zfs.tar.gz
+ARG ZFS_VERSION
+ENV ZFS_VERSION=${ZFS_VERSION}
+COPY --from=zfssrc /zfs /zfs
 
 # A distinct local version keeps this kernel's module tree apart from the
 # modular kernel-zfs package, which targets the plain -linuxkit kernel.
@@ -81,13 +113,8 @@ RUN make -j "$(getconf _NPROCESSORS_ONLN)" KCFLAGS="-fno-pie" && \
     esac && \
     cp System.map /out
 
-# Matching userspace, built separately from the in-kernel copy.
-RUN cd /zfs && \
-    make distclean && \
-    ./configure --with-config=user --disable-pyzfs && \
-    make -j "$(getconf _NPROCESSORS_ONLN)" && \
-    make DESTDIR=/zfs-user install && \
-    rm -f /zfs-user/usr/local/lib/*.a /zfs-user/usr/local/lib/*.la
+# Matching userspace: static executables from the zfsuser stage.
+COPY --from=zfsuser /zfs-user /zfs-user
 
 # Modules (and arm64 device trees), with ZFS userspace in the same tarball so
 # a manifest needs only this kernel image.

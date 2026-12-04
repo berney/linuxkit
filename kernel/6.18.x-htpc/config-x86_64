@@ -18,8 +18,25 @@ CONFIG_PANIC_TIMEOUT=10
 CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC=y
 CONFIG_BOOTPARAM_HARDLOCKUP_PANIC=y
 
+# VT-d DMA remapping (DMA protection from devices) and interrupt remapping. Also required to boot
+# through ZFSBootMenu's kexec: its kernel leaves both enabled, and a kernel without these drivers
+# then gets no device interrupts (NVMe, Ethernet) and devices read garbage by DMA (i915 GuC).
+CONFIG_IOMMU_SUPPORT=y
+CONFIG_INTEL_IOMMU=y
+CONFIG_IRQ_REMAP=y
+
+# Kernel log over UDP (netconsole= on the command line) for boots that die before userspace;
+# needs the Ethernet driver built in. EFI pstore records nothing on the Quieter's firmware.
+CONFIG_NETCONSOLE=y
+CONFIG_NETCONSOLE_DYNAMIC=y
+# Panic and oops records in a reserved RAM region that survives the reboot (ramoops; needs
+# memmap= and ramoops.* on the command line). The firmware does not keep EFI pstore records.
+CONFIG_PSTORE_RAM=y
+
 # Quieter 4C devices (see the hardware discovery report).
-CONFIG_R8169=m
+# Ethernet built in: with IOMMU on and r8169 as a module, loading iwlwifi panicked the kernel.
+CONFIG_R8169=y
+CONFIG_REALTEK_PHY=y
 CONFIG_IGC=m
 CONFIG_MMC=m
 CONFIG_MMC_BLOCK=m
@@ -36,8 +53,12 @@ CONFIG_MAC80211_HWSIM=m
 CONFIG_X86_PKG_TEMP_THERMAL=y
 CONFIG_HWMON=y
 CONFIG_SENSORS_CORETEMP=y
+# The NVMe drive's temperature sensors under hwmon (node-exporter, sysfs); bool, follows BLK_DEV_NVME=y.
+CONFIG_NVME_HWMON=y
 CONFIG_INT340X_THERMAL=m
-CONFIG_I2C_I801=m
+# Built in: on this PCH the SMBus driver registers the iTCO watchdog (ITCO_WDT=y above), so as a
+# module iTCO appeared 10-50 s into boot and watchdog-s6 had already fallen back to softdog.
+CONFIG_I2C_I801=y
 CONFIG_DRM=m
 CONFIG_DRM_I915=m
 CONFIG_SOUND=m
