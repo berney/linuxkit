@@ -8,7 +8,8 @@ CONFIG_WATCHDOG=y
 CONFIG_WATCHDOG_CORE=y
 CONFIG_WATCHDOG_NOWAYOUT=y
 CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y
-CONFIG_WATCHDOG_OPEN_TIMEOUT=0
+# Stop kernel-only feeding after 180 s if userspace never takes over.
+CONFIG_WATCHDOG_OPEN_TIMEOUT=180
 CONFIG_WATCHDOG_SYSFS=y
 CONFIG_SOFT_WATCHDOG=y
 CONFIG_I6300ESB_WDT=y
@@ -18,23 +19,21 @@ CONFIG_PANIC_TIMEOUT=10
 CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC=y
 CONFIG_BOOTPARAM_HARDLOCKUP_PANIC=y
 
-# VT-d DMA remapping (DMA protection from devices) and interrupt remapping. Also required to boot
-# through ZFSBootMenu's kexec: its kernel leaves both enabled, and a kernel without these drivers
-# then gets no device interrupts (NVMe, Ethernet) and devices read garbage by DMA (i915 GuC).
+# Take over VT-d DMA and interrupt remapping left enabled by ZFSBootMenu's kernel.
+# Without these drivers, the tested kernels needed both remapping-off workarounds in ZBM.
 CONFIG_IOMMU_SUPPORT=y
 CONFIG_INTEL_IOMMU=y
 CONFIG_IRQ_REMAP=y
 
 # Kernel log over UDP (netconsole= on the command line) for boots that die before userspace;
-# needs the Ethernet driver built in. EFI pstore records nothing on the Quieter's firmware.
+# needs the Ethernet driver built in. Observed EFI pstore crashes left no records; cause unknown.
 CONFIG_NETCONSOLE=y
 CONFIG_NETCONSOLE_DYNAMIC=y
-# Panic and oops records in a reserved RAM region that survives the reboot (ramoops; needs
-# memmap= and ramoops.* on the command line). The firmware does not keep EFI pstore records.
+# Ramoops needs reserved RAM and a boot chain that preserves it (memmap= and ramoops.*).
 CONFIG_PSTORE_RAM=y
 
 # Quieter 4C devices (see the hardware discovery report).
-# Ethernet built in: with IOMMU on and r8169 as a module, loading iwlwifi panicked the kernel.
+# Ethernet is built in as in the known-good debug kernel; the Wi-Fi panic cause is still open.
 CONFIG_R8169=y
 CONFIG_REALTEK_PHY=y
 CONFIG_IGC=m
