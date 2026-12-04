@@ -19,6 +19,18 @@ CONFIG_PANIC_TIMEOUT=10
 CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC=y
 CONFIG_BOOTPARAM_HARDLOCKUP_PANIC=y
 
+# Direct kexec tests from the live image, without requiring a reboot through ZBM.
+CONFIG_KEXEC=y
+CONFIG_KEXEC_FILE=y
+
+# Firmware publishes WDAT once its TCO timer is enabled; retain native iTCO as well.
+CONFIG_WDAT_WDT=y
+
+# CPU CrashLog (SA Device 10) exposes Intel PMT capabilities when enabled in firmware.
+CONFIG_INTEL_VSEC=m
+CONFIG_INTEL_PMT_TELEMETRY=m
+CONFIG_INTEL_PMT_CRASHLOG=m
+
 # Take over VT-d DMA and interrupt remapping left enabled by ZFSBootMenu's kernel.
 # Without these drivers, the tested kernels needed both remapping-off workarounds in ZBM.
 CONFIG_IOMMU_SUPPORT=y
