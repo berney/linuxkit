@@ -43,47 +43,50 @@ CONFIG_NETCONSOLE=y
 # Ramoops needs reserved RAM and a boot chain that preserves it (memmap= and ramoops.*).
 CONFIG_PSTORE_RAM=y
 
-# Quieter 4C devices (see the hardware discovery report).
-# Ethernet is built in as in the known-good debug kernel; the Wi-Fi panic cause is still open.
+# Quieter 4C devices (see the hardware discovery report), all built in so nothing depends on
+# module loading. Firmware (i915, iwlwifi, Bluetooth, regulatory.db) is in the initramfs, which
+# request_firmware waits for. The earlier Wi-Fi panic cause is still open; if Wi-Fi breaks boot,
+# skip it with initcall_blacklist=iwl_drv_init on the kernel command line.
 CONFIG_R8169=y
 CONFIG_REALTEK_PHY=y
-CONFIG_IGC=m
-CONFIG_MMC=m
-CONFIG_MMC_BLOCK=m
-CONFIG_MMC_SDHCI=m
-CONFIG_MMC_SDHCI_PCI=m
-CONFIG_MMC_SDHCI_ACPI=m
-CONFIG_RFKILL=m
-CONFIG_CFG80211=m
-CONFIG_MAC80211=m
-CONFIG_IWLWIFI=m
-CONFIG_IWLMVM=m
-CONFIG_IWLMLD=m
+CONFIG_IGC=y
+CONFIG_MMC=y
+CONFIG_MMC_BLOCK=y
+CONFIG_MMC_SDHCI=y
+CONFIG_MMC_SDHCI_PCI=y
+CONFIG_MMC_SDHCI_ACPI=y
+CONFIG_RFKILL=y
+CONFIG_CFG80211=y
+CONFIG_MAC80211=y
+CONFIG_IWLWIFI=y
+CONFIG_IWLMVM=y
+CONFIG_IWLMLD=y
+# Simulated Wi-Fi radios for QEMU tests only; stays a module.
 CONFIG_MAC80211_HWSIM=m
 CONFIG_X86_PKG_TEMP_THERMAL=y
 CONFIG_HWMON=y
 CONFIG_SENSORS_CORETEMP=y
 # The NVMe drive's temperature sensors under hwmon (node-exporter, sysfs); bool, follows BLK_DEV_NVME=y.
 CONFIG_NVME_HWMON=y
-CONFIG_INT340X_THERMAL=m
+CONFIG_INT340X_THERMAL=y
 # Built in: on this PCH the SMBus driver registers the iTCO watchdog (ITCO_WDT=y above), so as a
 # module iTCO appeared 10-50 s into boot and watchdog-s6 had already fallen back to softdog.
 CONFIG_I2C_I801=y
-CONFIG_DRM=m
-CONFIG_DRM_I915=m
-CONFIG_SOUND=m
-CONFIG_SND=m
-CONFIG_SND_HDA_INTEL=m
-CONFIG_SND_HDA_CODEC_HDMI=m
-CONFIG_SND_HDA_CODEC_REALTEK=m
-CONFIG_SND_HDA_GENERIC=m
-CONFIG_BT=m
-CONFIG_BT_HCIBTUSB=m
-CONFIG_BT_INTEL=m
-CONFIG_INTEL_MEI=m
-CONFIG_INTEL_MEI_ME=m
-# Pulse-Eight USB-CEC adapter: Kodi's libCEC uses /dev/ttyACM0, so build it in rather than rely on a module.
+CONFIG_DRM=y
+CONFIG_DRM_I915=y
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_HDA_INTEL=y
+CONFIG_SND_HDA_CODEC_HDMI=y
+CONFIG_SND_HDA_CODEC_REALTEK=y
+CONFIG_SND_HDA_GENERIC=y
+CONFIG_BT=y
+CONFIG_BT_HCIBTUSB=y
+CONFIG_BT_INTEL=y
+CONFIG_INTEL_MEI=y
+CONFIG_INTEL_MEI_ME=y
+# Pulse-Eight USB-CEC adapter: Kodi's libCEC uses /dev/ttyACM0.
 CONFIG_USB_ACM=y
 CONFIG_MEDIA_CEC_SUPPORT=y
-CONFIG_CEC_CORE=m
-CONFIG_USB_PULSE8_CEC=m
+CONFIG_CEC_CORE=y
+CONFIG_USB_PULSE8_CEC=y
