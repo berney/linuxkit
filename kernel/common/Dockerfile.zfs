@@ -29,10 +29,10 @@ RUN tar xf kernel-dev.tar && \
     cp -a /usr/src/linux-headers-*/. /usr/src/linux/
 
 WORKDIR /zfs
-ENV ZFS_VERSION=2.4.4
-# SHA256 from the release's signed zfs-2.4.4.sha256.asc.
+ENV ZFS_VERSION=2.4.5
+# SHA256 from the release's signed zfs-2.4.5.sha256.asc.
 RUN curl -fsSL https://github.com/openzfs/zfs/releases/download/zfs-${ZFS_VERSION}/zfs-${ZFS_VERSION}.tar.gz -o zfs.tar.gz && \
-    echo "2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1  zfs.tar.gz" | sha256sum -c - && \
+    echo "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec  zfs.tar.gz" | sha256sum -c - && \
     tar xf zfs.tar.gz --strip-components=1 && \
     rm zfs.tar.gz
 
