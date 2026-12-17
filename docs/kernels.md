@@ -591,7 +591,7 @@ multi-stage build to add it to a custom package.
 
 ## ZFS
 
-The `kernel-zfs` recipe builds OpenZFS 2.4.4 modules and matching userspace.
+The `kernel-zfs` recipe builds OpenZFS 2.4.5 modules and matching userspace.
 It uses the source, generated headers, configuration and `Module.symvers`
 from the selected kernel image. Build a native kernel and its ZFS package with:
 
@@ -618,7 +618,7 @@ substitute a different version of the Alpine `zfs` package.
 
 ### Builtin ZFS kernel
 
-The `kernel-zfs-builtin` recipe builds a second kernel with OpenZFS 2.4.4 compiled in (`CONFIG_ZFS=y`).
+The `kernel-zfs-builtin` recipe builds a second kernel with OpenZFS 2.4.5 compiled in (`CONFIG_ZFS=y`).
 It starts from the selected kernel image's patched source and configuration, runs OpenZFS `copy-builtin`, and sets `CONFIG_LOCALVERSION="-linuxkit-zfs"` so its module tree never collides with the modular package.
 Build it after the plain kernel:
 
