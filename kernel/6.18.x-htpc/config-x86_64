@@ -26,11 +26,6 @@ CONFIG_KEXEC_FILE=y
 # Firmware publishes WDAT once its TCO timer is enabled; retain native iTCO as well.
 CONFIG_WDAT_WDT=y
 
-# CPU CrashLog (SA Device 10) exposes Intel PMT capabilities when enabled in firmware.
-CONFIG_INTEL_VSEC=m
-CONFIG_INTEL_PMT_TELEMETRY=m
-CONFIG_INTEL_PMT_CRASHLOG=m
-
 # Take over VT-d DMA and interrupt remapping left enabled by ZFSBootMenu's kernel.
 # Without these drivers, the tested kernels needed both remapping-off workarounds in ZBM.
 CONFIG_IOMMU_SUPPORT=y
@@ -42,6 +37,9 @@ CONFIG_IRQ_REMAP=y
 CONFIG_NETCONSOLE=y
 # Ramoops needs reserved RAM and a boot chain that preserves it (memmap= and ramoops.*).
 CONFIG_PSTORE_RAM=y
+
+# WireGuard is the remote-access path, so it must not depend on loading a module.
+CONFIG_WIREGUARD=y
 
 # Quieter 4C devices (see the hardware discovery report), all built in so nothing depends on
 # module loading. Firmware (i915, iwlwifi, Bluetooth, regulatory.db) is in the initramfs, which
@@ -80,6 +78,9 @@ CONFIG_SND_HDA_INTEL=y
 CONFIG_SND_HDA_CODEC_HDMI=y
 CONFIG_SND_HDA_CODEC_REALTEK=y
 CONFIG_SND_HDA_GENERIC=y
+# xHCI: the Bluetooth radio, the Pulse-Eight CEC adapter and a USB recovery keyboard sit behind it.
+CONFIG_USB_XHCI_HCD=y
+CONFIG_USB_XHCI_PCI=y
 CONFIG_BT=y
 CONFIG_BT_HCIBTUSB=y
 CONFIG_BT_INTEL=y
