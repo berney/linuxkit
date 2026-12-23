@@ -59,6 +59,10 @@ CONFIG_MAC80211=y
 CONFIG_IWLWIFI=y
 CONFIG_IWLMVM=y
 CONFIG_IWLMLD=y
+# Intel Wi-Fi debugfs: fw_rx_stats (num_bt_kills) and bt_force_ant (patches/), so Bluetooth audio can get its
+# own antenna when Wi-Fi load stalls it (lk-bcc). The AX211 runs iwlmvm.
+CONFIG_MAC80211_DEBUGFS=y
+CONFIG_IWLWIFI_DEBUGFS=y
 # Simulated Wi-Fi radios for QEMU tests only; stays a module.
 CONFIG_MAC80211_HWSIM=m
 CONFIG_X86_PKG_TEMP_THERMAL=y

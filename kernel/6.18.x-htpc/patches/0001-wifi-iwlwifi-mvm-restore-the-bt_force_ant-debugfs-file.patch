@@ -1,0 +1,67 @@
+From: Berne Campbell <3227426+berney@users.noreply.github.com>
+Subject: [PATCH] wifi: iwlwifi: mvm: restore the bt_force_ant debugfs file
+
+The driver still honours mvm->bt_force_ant_mode (coex.c), but nothing in
+6.18 sets it. Restore the writer from 6.6 unchanged so the MeLE can give
+Bluetooth a dedicated antenna (echo bt > .../iwlmvm/bt_force_ant) and stop
+Wi-Fi load from stalling A2DP audio. Debugfs only; default unchanged.
+---
+--- a/drivers/net/wireless/intel/iwlwifi/mvm/debugfs.c	2026-12-24 00:46:50.012318045 +1100
++++ b/drivers/net/wireless/intel/iwlwifi/mvm/debugfs.c	2026-12-24 00:46:50.124507004 +1100
+@@ -1910,11 +1910,48 @@
+ 
+ /* Device wide debugfs entries */
+ MVM_DEBUGFS_READ_FILE_OPS(ctdp_budget);
++static ssize_t
++iwl_dbgfs_bt_force_ant_write(struct iwl_mvm *mvm, char *buf,
++			     size_t count, loff_t *ppos)
++{
++	static const char * const modes_str[BT_FORCE_ANT_MAX] = {
++		[BT_FORCE_ANT_DIS] = "dis",
++		[BT_FORCE_ANT_AUTO] = "auto",
++		[BT_FORCE_ANT_BT] = "bt",
++		[BT_FORCE_ANT_WIFI] = "wifi",
++	};
++	int ret, bt_force_ant_mode;
++
++	ret = match_string(modes_str, ARRAY_SIZE(modes_str), buf);
++	if (ret < 0)
++		return ret;
++
++	bt_force_ant_mode = ret;
++	ret = 0;
++	mutex_lock(&mvm->mutex);
++	if (mvm->bt_force_ant_mode == bt_force_ant_mode)
++		goto out;
++
++	mvm->bt_force_ant_mode = bt_force_ant_mode;
++	IWL_DEBUG_COEX(mvm, "Force mode: %s\n",
++		       modes_str[mvm->bt_force_ant_mode]);
++
++	if (iwl_mvm_firmware_running(mvm))
++		ret = iwl_mvm_send_bt_init_conf(mvm);
++	else
++		ret = 0;
++
++out:
++	mutex_unlock(&mvm->mutex);
++	return ret ?: count;
++}
++
+ MVM_DEBUGFS_WRITE_FILE_OPS(stop_ctdp, 8);
+ MVM_DEBUGFS_WRITE_FILE_OPS(start_ctdp, 8);
+ MVM_DEBUGFS_WRITE_FILE_OPS(force_ctkill, 8);
+ MVM_DEBUGFS_WRITE_FILE_OPS(tx_flush, 16);
+ MVM_DEBUGFS_WRITE_FILE_OPS(send_echo_cmd, 8);
++MVM_DEBUGFS_WRITE_FILE_OPS(bt_force_ant, 10);
+ MVM_DEBUGFS_READ_WRITE_FILE_OPS(sram, 64);
+ MVM_DEBUGFS_READ_WRITE_FILE_OPS(set_nic_temperature, 64);
+ MVM_DEBUGFS_READ_FILE_OPS(nic_temp);
+@@ -2123,6 +2160,7 @@
+ 	MVM_DEBUGFS_ADD_FILE(stations, mvm->debugfs_dir, 0400);
+ 	MVM_DEBUGFS_ADD_FILE(disable_power_off, mvm->debugfs_dir, 0600);
+ 	MVM_DEBUGFS_ADD_FILE(fw_rx_stats, mvm->debugfs_dir, 0400);
++	MVM_DEBUGFS_ADD_FILE(bt_force_ant, mvm->debugfs_dir, 0200);
+ 	MVM_DEBUGFS_ADD_FILE(drv_rx_stats, mvm->debugfs_dir, 0400);
+ 	MVM_DEBUGFS_ADD_FILE(fw_system_stats, mvm->debugfs_dir, 0400);
+ 	MVM_DEBUGFS_ADD_FILE(fw_restart, mvm->debugfs_dir, 0200);
